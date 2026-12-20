@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: agentcoder-postgres
+    environment:
+      POSTGRES_DB: agentcoder
+      POSTGRES_USER: agentcoder
+      POSTGRES_PASSWORD: agentcoder
+    ports:
+      - "5432:5432"
+    volumes:
+      - agentcoder-pgdata:/var/lib/postgresql/data
+
+volumes:
+  agentcoder-pgdata:

@@ -1,0 +1,75 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: multi-agent-coding-assistant
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/agentcoder}
+    username: ${DB_USERNAME:agentcoder}
+    password: ${DB_PASSWORD:agentcoder}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    open-in-view: false
+    show-sql: ${JPA_SHOW_SQL:false}
+    properties:
+      hibernate:
+        format_sql: true
+  jackson:
+    default-property-inclusion: non_null
+  mail:
+    # Email OTP. Set MAIL_USERNAME + MAIL_PASSWORD (Gmail App Password).
+    # If they are empty, the backend runs in DEV MODE and prints the OTP
+    # in the IntelliJ console instead of sending email.
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+            required: true
+
+app:
+  mail:
+    from: ${MAIL_FROM:${MAIL_USERNAME:}}
+  jwt:
+    # Must be at least 32 characters. Override in every real deployment.
+    secret: ${JWT_SECRET:local-dev-secret-change-me-please-32chars}
+    expiration-ms: ${JWT_EXPIRATION_MS:86400000}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}
+  llm:
+    # OpenAI-compatible endpoint. Defaults target Groq; point base-url at
+    # https://generativelanguage.googleapis.com/v1beta/openai/ for Gemini's
+    # OpenAI-compatible API, or https://api.openai.com/v1 for OpenAI.
+    api-key: ${LLM_API_KEY:change-me}
+    base-url: ${LLM_BASE_URL:https://api.groq.com/openai/v1}
+    model: ${LLM_MODEL:openai/gpt-oss-120b}
+    temperature: ${LLM_TEMPERATURE:0.2}
+    timeout-seconds: ${LLM_TIMEOUT_SECONDS:120}
+  judge0:
+    # Self-hosted Judge0 CE, e.g. http://localhost:2358
+    # For RapidAPI-hosted Judge0 use https://judge0-ce.p.rapidapi.com and set the key/host.
+    base-url: ${JUDGE0_URL:http://localhost:2358}
+    api-key: ${JUDGE0_API_KEY:}
+    api-host: ${JUDGE0_API_HOST:}
+    timeout-seconds: ${JUDGE0_TIMEOUT_SECONDS:30}
+  sandbox:
+    # Free fallbacks used ONLY when Judge0 is unreachable, so generated
+    # code still runs and real output is shown. Piston's public API is
+    # whitelist-only since Feb 2026; point PISTON_URL at a self-hosted
+    # Piston if you have one. Wandbox is free and needs no API key.
+    piston-url: ${PISTON_URL:https://emkc.org/api/v2/piston}
+    piston-fallback: ${SANDBOX_PISTON_FALLBACK:true}
+    wandbox-url: ${WANDBOX_URL:https://wandbox.org/api}
+    wandbox-fallback: ${SANDBOX_WANDBOX_FALLBACK:true}
+
+logging:
+  level:
+    com.agentcoder: INFO
