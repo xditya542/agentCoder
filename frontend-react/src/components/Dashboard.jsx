@@ -4,6 +4,22 @@ import AgentTimeline from './AgentTimeline.jsx';
 import CodePanel from './CodePanel.jsx';
 import HistoryPanel from './HistoryPanel.jsx';
 
+// Languages the sandbox can run. Value is what the backend expects.
+const LANGUAGES = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'java', label: 'Java' },
+  { value: 'python', label: 'Python' },
+  { value: 'cpp', label: 'C++' },
+  { value: 'c', label: 'C' },
+  { value: 'javascript', label: 'JavaScript' },
+  { value: 'typescript', label: 'TypeScript' },
+  { value: 'go', label: 'Go' },
+  { value: 'rust', label: 'Rust' },
+  { value: 'php', label: 'PHP' },
+  { value: 'ruby', label: 'Ruby' },
+  { value: 'csharp', label: 'C#' },
+];
+
 const EXAMPLES = [
   'Write a Java program that reads n and prints the first n Fibonacci numbers',
   'Write a Python program to check if a number is prime',
@@ -21,6 +37,8 @@ const EXAMPLES = [
 export default function Dashboard({ user, page, onNavigate, onLogout, onSessionExpired }) {
   const [tab, setTab] = useState('home'); // within Page 2: 'home' | 'history'
   const [prompt, setPrompt] = useState('');
+  const [language, setLanguage] = useState('auto');
+  const [runLanguage, setRunLanguage] = useState(''); // label shown on Page 3
   const [runPrompt, setRunPrompt] = useState(''); // shown on Page 3
   const [running, setRunning] = useState(false);
   const [events, setEvents] = useState([]);
@@ -71,6 +89,7 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
     setCode('');
     setOutput('');
     setRunPrompt(text);
+    setRunLanguage(LANGUAGES.find((l) => l.value === language)?.label || '');
     setRunning(true);
     onNavigate('run'); // open the result page (Page 3) when the run starts
 
@@ -81,7 +100,7 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
         if (ev.output) setOutput(ev.output);
         if (ev.status === 'COMPLETED') setNotice('Run completed. Code is ready.');
         if (ev.status === 'FAILED') setError(ev.message || 'Run failed. Please try again.');
-      });
+      }, language);
     } catch (err) {
       if (err.status === 401) {
         onSessionExpired();
@@ -222,7 +241,7 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
           </div>
 
           <div className="col">
-            <CodePanel code={code} output={output} />
+            <CodePanel code={code} output={output} language={runLanguage} />
           </div>
         </main>
 
@@ -316,6 +335,23 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
               </div>
             )}
             {notice && !error && <div className="alert alert-ok">{notice}</div>}
+
+            <div className="language-row">
+              <label htmlFor="language-select">Language</label>
+              <select
+                id="language-select"
+                className="language-select"
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                disabled={running}
+              >
+                {LANGUAGES.map((l) => (
+                  <option key={l.value} value={l.value}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             <button
               type="button"

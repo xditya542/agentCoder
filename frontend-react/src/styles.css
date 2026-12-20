@@ -459,6 +459,26 @@ code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; }
 .prompt-card { padding: 22px; }
 .prompt-box.big { min-height: 132px; font-size: 16px; border-radius: 14px; }
 .run-btn { font-size: 17px; padding: 17px 18px; }
+.language-row {
+  display: flex; align-items: center; gap: 12px; margin: 14px 0;
+}
+.language-row label {
+  font-size: 12px; font-weight: 700; letter-spacing: 0.06em;
+  text-transform: uppercase; color: var(--muted);
+}
+.language-select {
+  flex: 1; border: 1px solid var(--card-border); border-radius: 12px;
+  padding: 12px 14px; font-size: 15px; font-family: inherit;
+  background: rgba(7, 11, 24, 0.65); color: var(--text);
+  outline: none; cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.language-select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+}
+.language-select:disabled { opacity: 0.6; cursor: wait; }
+.language-select option { background: #0b1023; color: var(--text); }
 .hint.center { text-align: center; margin: 12px 0 0; }
 
 /* Page 3 — result page, A1 A2 A3 A4 boxes */

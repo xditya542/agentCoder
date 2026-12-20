@@ -17,7 +17,9 @@ public final class AgentDtos {
 
     public record AgentRunRequest(
             @NotBlank @Size(max = 8000) String prompt,
-            @Size(max = 255) String title) {
+            @Size(max = 255) String title,
+            /** Optional target language, e.g. "python". Null/blank/"auto" = planner decides. */
+            @Size(max = 32) String language) {
     }
 
     /** One Server-Sent Event pushed to the client on every agent transition. */

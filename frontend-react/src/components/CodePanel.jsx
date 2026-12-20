@@ -16,7 +16,7 @@ export function extractHtml(code, output) {
 
 // CodePanel — generated code + output, with a copy button.
 // If HTML is found, the "HTML Preview" button shows the page live.
-export default function CodePanel({ code, output }) {
+export default function CodePanel({ code, output, language }) {
   const [copied, setCopied] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const html = useMemo(() => extractHtml(code, output), [code, output]);
@@ -46,7 +46,9 @@ export default function CodePanel({ code, output }) {
     <div className="code-stack">
       <section className="card code-card">
         <div className="card-head">
-          <span className="card-title">Generated Code</span>
+          <span className="card-title">
+            Generated Code{language && language !== 'Auto' ? ` · ${language}` : ''}
+          </span>
           {code && (
             <button type="button" className="copy-btn" onClick={copyCode}>
               {copied ? 'Copied ✓' : 'Copy'}

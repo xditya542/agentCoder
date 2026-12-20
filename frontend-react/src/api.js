@@ -124,7 +124,7 @@ export function fetchSessionDetail(id) {
  * so the stream is read with fetch + ReadableStream.
  * Each event: { sessionId, status, agentName, message, code, output, iteration, timestamp }
  */
-export async function runAgent(prompt, onEvent) {
+export async function runAgent(prompt, onEvent, language = 'auto') {
   let res;
   try {
     res = await fetch(getApiBase() + '/api/agent/run', {
@@ -134,7 +134,7 @@ export async function runAgent(prompt, onEvent) {
         Authorization: `Bearer ${getToken()}`,
         Accept: 'text/event-stream',
       },
-      body: JSON.stringify({ prompt }),
+      body: JSON.stringify({ prompt, language }),
     });
   } catch {
     throw new Error(CONNECTION_ERROR);

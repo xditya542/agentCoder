@@ -85,11 +85,13 @@ public class OrchestratorService {
         emitter.onTimeout(emitter::complete);
         emitter.onError(error -> log.debug("SSE stream error for session {}", session.getId(), error));
 
-        agentExecutor.execute(() -> runWorkflow(session.getId(), prompt, emitter));
+        String requestedLanguage = normalizeRequestedLanguage(request.language());
+        agentExecutor.execute(() -> runWorkflow(session.getId(), prompt, requestedLanguage, emitter));
         return emitter;
     }
 
-    private void runWorkflow(UUID sessionId, String prompt, SseEmitter emitter) {
+    private void runWorkflow(UUID sessionId, String prompt, String requestedLanguage,
+                             SseEmitter emitter) {
         String lastCode = null;
         ExecutionResult lastExecution = null;
         try {
@@ -97,11 +99,18 @@ public class OrchestratorService {
             send(emitter, sessionId, AgentStatus.PLANNING, "PlannerAgent",
                     "Analyzing the request and creating a technical plan...", null, null, 0);
 
-            PlanResult plan = plannerAgent.plan(prompt);
+            String plannerPrompt = requestedLanguage == null
+                    ? prompt
+                    : prompt + "\n\n[Required target language: " + requestedLanguage
+                            + ". Plan for this language only.]";
+            PlanResult plan = plannerAgent.plan(plannerPrompt);
             if (plan == null) {
                 throw new IllegalStateException("PlannerAgent returned no plan");
             }
-            String language = normalizeLanguage(plan.language);
+            // A language chosen by the user wins over the planner's choice.
+            String language = requestedLanguage != null
+                    ? requestedLanguage
+                    : normalizeLanguage(plan.language);
             String planText = plan.plan == null || plan.plan.isBlank()
                     ? "Implement the request directly." : plan.plan;
             String exampleInput = plan.exampleInput == null ? "" : plan.exampleInput;
@@ -305,6 +314,29 @@ public class OrchestratorService {
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * Canonical form of the language the user picked in the UI, or null when
+     * they left it on Auto (or sent something the sandbox cannot run), in
+     * which case the planner decides as before.
+     */
+    private String normalizeRequestedLanguage(String language) {
+        if (language == null || language.isBlank()) {
+            return null;
+        }
+        String normalized = switch (language.trim().toLowerCase()) {
+            case "c++" -> "cpp";
+            case "c#" -> "csharp";
+            case "js" -> "javascript";
+            case "ts" -> "typescript";
+            case "python3" -> "python";
+            default -> language.trim().toLowerCase();
+        };
+        if (normalized.equals("auto") || !sandboxService.supports(normalized)) {
+            return null;
+        }
+        return normalized;
+    }
 
     private String normalizeLanguage(String language) {
         if (language == null || language.isBlank() || !sandboxService.supports(language)) {
