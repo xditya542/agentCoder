@@ -22,6 +22,26 @@ public final class AgentDtos {
             @Size(max = 32) String language) {
     }
 
+    /** "Check My Code": user-pasted code to run in the sandbox and review. */
+    public record CodeCheckRequest(
+            @NotBlank @Size(max = 20000) String code,
+            @NotBlank @Size(max = 32) String language,
+            @Size(max = 4000) String stdin) {
+    }
+
+    /** Result of a code check: score, verdict, issues, fixed code, run output. */
+    public record CodeCheckResponse(
+            String language,
+            int score,
+            String verdict,
+            String summary,
+            List<String> issues,
+            String fixedCode,
+            String executionOutput,
+            String executionError,
+            boolean ranSuccessfully) {
+    }
+
     /** One Server-Sent Event pushed to the client on every agent transition. */
     public record AgentEvent(
             UUID sessionId,

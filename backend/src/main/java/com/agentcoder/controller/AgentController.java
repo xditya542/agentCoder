@@ -1,6 +1,8 @@
 package com.agentcoder.controller;
 
 import com.agentcoder.dto.AgentDtos.AgentRunRequest;
+import com.agentcoder.dto.AgentDtos.CodeCheckRequest;
+import com.agentcoder.dto.AgentDtos.CodeCheckResponse;
 import com.agentcoder.dto.AgentDtos.SessionDetailResponse;
 import com.agentcoder.dto.AgentDtos.SessionSummaryResponse;
 import com.agentcoder.entity.ChatSession;
@@ -8,6 +10,7 @@ import com.agentcoder.entity.User;
 import com.agentcoder.exception.ApiException;
 import com.agentcoder.repository.AgentMessageRepository;
 import com.agentcoder.repository.ChatSessionRepository;
+import com.agentcoder.service.CodeCheckService;
 import com.agentcoder.service.OrchestratorService;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
@@ -29,13 +32,16 @@ import java.util.UUID;
 public class AgentController {
 
     private final OrchestratorService orchestratorService;
+    private final CodeCheckService codeCheckService;
     private final ChatSessionRepository sessionRepository;
     private final AgentMessageRepository messageRepository;
 
     public AgentController(OrchestratorService orchestratorService,
+                           CodeCheckService codeCheckService,
                            ChatSessionRepository sessionRepository,
                            AgentMessageRepository messageRepository) {
         this.orchestratorService = orchestratorService;
+        this.codeCheckService = codeCheckService;
         this.sessionRepository = sessionRepository;
         this.messageRepository = messageRepository;
     }
@@ -53,6 +59,17 @@ public class AgentController {
     public SseEmitter run(@AuthenticationPrincipal User user,
                           @Valid @RequestBody AgentRunRequest request) {
         return orchestratorService.startRun(user, request);
+    }
+
+    /**
+     * "Check My Code": runs the user's pasted code in the sandbox and returns
+     * an AI review — score /10, verdict, issues, fixed code, and run output.
+     * Same JWT security as /run. Plain JSON response (no SSE).
+     */
+    @PostMapping("/check-code")
+    public ResponseEntity<CodeCheckResponse> checkCode(@AuthenticationPrincipal User user,
+                                                       @Valid @RequestBody CodeCheckRequest request) {
+        return ResponseEntity.ok(codeCheckService.checkCode(user, request));
     }
 
     @GetMapping("/sessions")

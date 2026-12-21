@@ -3,6 +3,7 @@ import { runAgent, fetchSessions, fetchSessionDetail } from '../api.js';
 import AgentTimeline from './AgentTimeline.jsx';
 import CodePanel from './CodePanel.jsx';
 import HistoryPanel from './HistoryPanel.jsx';
+import CheckCodePanel from './CheckCodePanel.jsx';
 
 // Languages the sandbox can run. Value is what the backend expects.
 const LANGUAGES = [
@@ -35,7 +36,7 @@ const EXAMPLES = [
 //   Page 3 (run):  opens when a run starts — A1-A4 boxes live, code + output below.
 // Run state lives here, so the run continues if the user returns to Page 2.
 export default function Dashboard({ user, page, onNavigate, onLogout, onSessionExpired }) {
-  const [tab, setTab] = useState('home'); // within Page 2: 'home' | 'history'
+  const [tab, setTab] = useState('home'); // within Page 2: 'home' | 'check' | 'history'
   const [prompt, setPrompt] = useState('');
   const [language, setLanguage] = useState('auto');
   const [runLanguage, setRunLanguage] = useState(''); // label shown on Page 3
@@ -271,6 +272,13 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
         </button>
         <button
           type="button"
+          className={tab === 'check' ? 'tab active' : 'tab'}
+          onClick={() => setTab('check')}
+        >
+          Check Code
+        </button>
+        <button
+          type="button"
           className={tab === 'history' ? 'tab active' : 'tab'}
           onClick={() => { setTab('history'); loadSessions(); }}
         >
@@ -283,7 +291,9 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
         )}
       </nav>
 
-      {tab === 'history' ? (
+      {tab === 'check' ? (
+        <CheckCodePanel onSessionExpired={onSessionExpired} onChecked={loadSessions} />
+      ) : tab === 'history' ? (
         <HistoryPanel
           sessions={sessions}
           loading={historyLoading}

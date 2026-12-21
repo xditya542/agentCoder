@@ -106,6 +106,16 @@ export function resendOtp(email) {
   });
 }
 
+// Check My Code: paste code, backend runs it in the sandbox + AI review.
+// Returns { language, score, verdict, summary, issues, fixedCode,
+//           executionOutput, executionError, ranSuccessfully }
+export function checkCode(code, language, stdin) {
+  return request('/api/agent/check-code', {
+    method: 'POST',
+    body: JSON.stringify({ code, language, stdin: stdin || '' }),
+  });
+}
+
 export function fetchMe() {
   return request('/api/auth/me');
 }
