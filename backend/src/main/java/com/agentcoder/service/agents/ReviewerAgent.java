@@ -17,8 +17,11 @@ public interface ReviewerAgent {
             - the code fully solves the original request, including edge cases.
             Otherwise approved=false and feedback must list the exact bugs, error causes,
             and concrete fixes the CoderAgent should apply. Never approve code that failed
-            to compile or run. If the sandbox itself was unreachable (infrastructure error),
-            judge the code statically and say so in feedback.
+            to compile or run because of a code error. The one exception: if the sandbox
+            itself failed (infrastructure error, so the code never ran), judge the code
+            statically. If it is statically correct and fully solves the request, set
+            approved=true and say in feedback that execution was unavailable and the code
+            was approved by static review only. If static review finds a bug, approved=false.
             """)
     ReviewResult review(String task);
 }

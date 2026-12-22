@@ -298,8 +298,7 @@ public class SandboxService {
                         .body(new WandboxRequest(wandboxCode, compiler, stdin))
                         .retrieve()
                         .body(String.class), WandboxResponse.class);
-                if (response == null || response.compilerError() == null
-                        || !response.compilerError().contains("OCI runtime error")) {
+                if (response == null || !isWandboxInfrastructureError(response)) {
                     break;
                 }
                 log.warn("Wandbox runtime error on attempt {}, retrying", attempt);
@@ -310,18 +309,22 @@ public class SandboxService {
                 return ExecutionResult.failure("Wandbox", "Wandbox returned an empty response", true);
             }
             String compileOutput = nullToEmpty(response.compilerError());
-            // Wandbox infrastructure hiccups (container runtime errors)
-            // are not code errors; let the orchestrator static-review.
-            if (compileOutput.contains("OCI runtime error")) {
+            String programError = nullToEmpty(response.programError());
+            // Wandbox infrastructure hiccups (container runtime errors) are
+            // not code errors; let the orchestrator static-review. Wandbox
+            // reports these in program_error as well as compiler_error, so
+            // both fields must be checked.
+            if (isWandboxInfrastructureError(response)) {
+                String detail = (compileOutput + "\n" + programError).trim();
                 return ExecutionResult.failure("Wandbox",
-                        "Wandbox runtime error: " + compileOutput.trim(), true);
+                        "Wandbox runtime error: " + detail, true);
             }
             boolean accepted = "0".equals(response.status().trim())
                     && (response.signal() == null || response.signal().isBlank());
             return new ExecutionResult(
                     accepted,
                     nullToEmpty(response.programOutput()),
-                    nullToEmpty(response.programError()),
+                    programError,
                     compileOutput,
                     accepted ? "Accepted" : "Error",
                     false,
@@ -333,6 +336,14 @@ public class SandboxService {
             log.warn("Wandbox execution failed: {}", ex.getMessage());
             return ExecutionResult.failure("Wandbox", "Wandbox unreachable: " + ex.getMessage(), true);
         }
+    }
+
+    /** True when Wandbox's own container failed, in either error field. */
+    private static boolean isWandboxInfrastructureError(WandboxResponse response) {
+        String errors = nullToEmpty(response.compilerError())
+                + "\n" + nullToEmpty(response.programError());
+        return errors.contains("OCI runtime error")
+                || errors.contains("Resource temporarily unavailable");
     }
 
     /** Parses a raw JSON body; null/blank stays null (empty response). */
