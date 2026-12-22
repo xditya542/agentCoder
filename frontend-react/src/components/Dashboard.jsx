@@ -22,12 +22,12 @@ const LANGUAGES = [
 ];
 
 const EXAMPLES = [
-  'Write a Java program that reads n and prints the first n Fibonacci numbers',
-  'Write a Python program to check if a number is prime',
-  'Write a Java program to find factorial of a number',
-  'Write a Python program for bubble sort',
-  'Write a Java program to check if a string is palindrome',
-  'Write a Python program that prints a complete HTML page with a heading "My College" and a table of 3 students with name and marks, with CSS styling',
+  { label: 'Fibonacci · Java', prompt: 'Write a Java program that reads n and prints the first n Fibonacci numbers' },
+  { label: 'Prime Number · Python', prompt: 'Write a Python program to check if a number is prime' },
+  { label: 'Factorial · Java', prompt: 'Write a Java program to find factorial of a number' },
+  { label: 'Bubble Sort · Python', prompt: 'Write a Python program for bubble sort' },
+  { label: 'Palindrome · Java', prompt: 'Write a Java program to check if a string is palindrome' },
+  { label: 'HTML Page · Python', prompt: 'Write a Python program that prints a complete HTML page with a heading "My College" and a table of 3 students with name and marks, with CSS styling' },
 ];
 
 // Dashboard — Page 2 and Page 3:
@@ -190,17 +190,18 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
         )}
         {notice && !error && <div className="alert alert-ok">{notice}</div>}
 
-        {/* A1 A2 A3 A4 boxes */}
-        <section className="card">
-          <div className="card-head">
-            <span className="card-title">Agents — Live Status</span>
-            {running && <span className="live-badge">LIVE</span>}
-          </div>
-          <AgentTimeline events={events} running={running} />
-        </section>
+        {/* Replit-style run page: agent checklist on the left,
+            generated code and output on the right. */}
+        <main className="run-layout">
+          <div className="run-left">
+            <section className="card">
+              <div className="card-head">
+                <span className="card-title">Agents — Live Status</span>
+                {running && <span className="live-badge">LIVE</span>}
+              </div>
+              <AgentTimeline events={events} running={running} />
+            </section>
 
-        <main className="dashboard-grid">
-          <div className="col">
             <section className="card">
               <div className="card-head">
                 <span className="card-title">Agent Messages / Plan</span>
@@ -241,7 +242,7 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
             )}
           </div>
 
-          <div className="col">
+          <div className="run-right">
             <CodePanel code={code} output={output} language={runLanguage} />
           </div>
         </main>
@@ -258,11 +259,15 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
     <div className="app-shell">
       {header}
 
-      <section className="greeting">
-        <h2>Namaste, {firstName} 👋</h2>
+      <section className="bolt-hero">
+        <p className="bolt-namaste">Namaste, {firstName} 👋</p>
+        <h2>What do you want to build?</h2>
+        <p className="bolt-sub">
+          Describe the program. Four agents will plan, write, test and review it.
+        </p>
       </section>
 
-      <nav className="tabs" aria-label="Main">
+      <nav className="tabs tabs-center" aria-label="Main">
         <button
           type="button"
           className={tab === 'home' ? 'tab active' : 'tab'}
@@ -303,40 +308,19 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
           onRefresh={loadSessions}
         />
       ) : (
-        <main className="prompt-page">
-          <section className="card examples-card">
-            <div className="card-head">
-              <span className="card-title">Example Prompts</span>
-            </div>
-            <div className="example-list">
-              {EXAMPLES.map((ex) => (
-                <button
-                  key={ex}
-                  type="button"
-                  className="example-item"
-                  disabled={running}
-                  onClick={() => setPrompt(ex)}
-                >
-                  {ex}
-                </button>
-              ))}
-            </div>
-          </section>
-
-          <section className="card prompt-card">
-            <div className="card-head">
-              <span className="card-title">Prompt</span>
-              {lastStatus && (
-                <span className={`status-pill st-${lastStatus.toLowerCase()}`}>{lastStatus}</span>
-              )}
-            </div>
+        <main className="bolt-prompt">
+          <section className="card prompt-card bolt-card">
             <textarea
-              className="prompt-box big"
+              className="prompt-box bolt-box"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Example: Write a Java program that reads n and prints the first n Fibonacci numbers"
-              rows={8}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !running) handleRun();
+              }}
+              placeholder="Describe the program you want…  Example: Write a Python program for bubble sort"
+              rows={5}
               disabled={running}
+              aria-label="Prompt"
             />
 
             {error && (
@@ -346,38 +330,59 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
             )}
             {notice && !error && <div className="alert alert-ok">{notice}</div>}
 
-            <div className="language-row">
-              <label htmlFor="language-select">Language</label>
-              <select
-                id="language-select"
-                className="language-select"
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
+            <div className="bolt-controls">
+              <div className="language-row bolt-language">
+                <label htmlFor="language-select">Language</label>
+                <select
+                  id="language-select"
+                  className="language-select"
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  disabled={running}
+                >
+                  {LANGUAGES.map((l) => (
+                    <option key={l.value} value={l.value}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {lastStatus && (
+                <span className={`status-pill st-${lastStatus.toLowerCase()}`}>{lastStatus}</span>
+              )}
+
+              <button
+                type="button"
+                className="primary-btn bolt-run-btn"
+                onClick={handleRun}
                 disabled={running}
               >
-                {LANGUAGES.map((l) => (
-                  <option key={l.value} value={l.value}>
-                    {l.label}
-                  </option>
-                ))}
-              </select>
+                {running ? (
+                  <>
+                    <span className="spinner" aria-hidden="true" /> Agents are running…
+                  </>
+                ) : (
+                  '▶ Run Agent'
+                )}
+              </button>
             </div>
-
-            <button
-              type="button"
-              className="primary-btn run-btn"
-              onClick={handleRun}
-              disabled={running}
-            >
-              {running ? (
-                <>
-                  <span className="spinner" aria-hidden="true" /> Agents are running…
-                </>
-              ) : (
-                '▶ Run Agent'
-              )}
-            </button>
+            <p className="bolt-hint">Tip: press Ctrl + Enter to run</p>
           </section>
+
+          <div className="bolt-chips" aria-label="Example prompts">
+            {EXAMPLES.map((ex) => (
+              <button
+                key={ex.label}
+                type="button"
+                className="bolt-chip"
+                disabled={running}
+                onClick={() => setPrompt(ex.prompt)}
+              >
+                {ex.label}
+              </button>
+            ))}
+          </div>
         </main>
       )}
 
