@@ -1,125 +1,118 @@
-# FoodBridge — Real-Time Surplus Food Redistribution Platform
+# AgentCoder — Multi-Agent Coding Assistant
 
-Final-year **B.Tech CSE** project. Donors (weddings, restaurants, hostels,
-colleges) list surplus food; verified NGOs / shelters nearby claim it;
-handover is verified with a one-time OTP; the impact dashboard records
-every rescued meal.
+AgentCoder is a full-stack AI web application where four specialized agents work together to turn a plain-English prompt into tested, working code — and can also review code you paste in.
 
-> This is the **standalone, college-submittable** build: Python Flask +
-> SQLite, plain HTML/CSS/JS, no build step, no npm, no paid services.
+**Live demo:** https://agent-coder-eight.vercel.app/
+*(Free-tier backend — the first load after idle time can take a minute or two to wake up.)*
 
-## The 3 working modules
+## How it works
 
-### 1. Donor Module
-Create a listing: food type, quantity, veg / non-veg, prep time, pickup
-deadline, location. Every listing shows a **live countdown** to its pickup
-deadline and a status that moves through
-**Available → Claimed → Collected**, or **Expired** if the deadline passes
-(expired automatically on the next board refresh).
+1. **Planner Agent** — reads your prompt, creates a technical plan and picks the target language (or uses the one you selected).
+2. **Coder Agent** — writes the code from the plan.
+3. **Sandbox** — actually runs the code in an isolated sandbox and captures the real output or error.
+4. **Reviewer Agent** — checks the code against the execution result. If something is wrong, the code goes back to the Coder with feedback. This loop runs at most **3 iterations**.
 
-### 2. NGO / Receiver Module
-Browse nearby listings and see every NGO **ranked by Match Score** with
-the score breakdown shown. NGOs can register, and an NGO can **Claim**
-a listing — claiming generates a **4-digit OTP** and locks the listing
-so nobody else can claim it.
+Every step is streamed live to the browser, so you can watch each agent work in real time.
 
-### 3. Handover + Impact Dashboard
-Enter the OTP to verify handover. A **wrong OTP is rejected** with an
-error; the **correct OTP** marks the listing **Collected** and logs the
-meals rescued. The dashboard shows total meals rescued, successful
-pickups, average pickup time, active / expired listings, and the list of
-completed pickups with an OTP-verified ✓ mark. A **Demo Reset** button
-restores the seed data so the demo can be re-run fresh.
+## Features
 
-## How the Match Score works
+- **Prompt to tested code** — describe what you want, get code that has actually been executed, with real output.
+- **Check My Code** — paste your own code, pick a language, and get a score out of 10, a list of issues, the execution result, and a fixed version.
+- **Language select** — Auto, Java, Python, C++, C, JavaScript, TypeScript, Go, Rust, PHP, Ruby, C#.
+- **Live agent status** — watch Planner, Coder, Sandbox and Reviewer work step by step (Server-Sent Events).
+- **HTML preview** — generated HTML/CSS pages can be previewed right in the app.
+- **Email OTP verification** — fake emails cannot register; signup is verified with a one-time code sent to your inbox.
+- **JWT authentication** — stateless login with BCrypt-hashed passwords.
+- **Run history** — every run and code check is saved to your account.
 
-From the proposal (p. 11):
+## Tech stack
 
-```
-Match Score = Distance (40) + Quantity Compatibility (25)
-            + Time Urgency (20) + Category Fit (10)
-            + Verification Status (5)  =  100 max
-```
-
-- **Distance / 40** — ≤ 2 km: 40 · ≤ 5 km: 30 · ≤ 10 km: 20 · ≤ 15 km: 10 · else 5
-- **Quantity / 25** — capacity ≥ quantity: 25 · ≥ half: 18 · ≥ quarter: 10 · else 5
-- **Urgency / 20** — ≤ 30 min left: 20 · ≤ 60 min: 15 · ≤ 120 min: 10 · else 5
-- **Category / 10** — NGO accepts this food type (veg / non-veg / both): 10, else 5
-- **Verification / 5** — verified organisation: 5, unverified: 0
-
-Logic lives in `matching.py` (`compute_match_score`, `rank_organizations`)
-so it can be quoted / defended in the viva.
-
-### Worked example — the Andheri wedding (proposal p. 3, 11)
-
-200 meals, Veg Biryani / Dal / Roti, 60 minutes left:
-
-| NGO | Distance | Capacity | Verified | Score | Outcome |
-| --- | --- | --- | --- | --- | --- |
-| Hope Foundation | 2 km | 150 | Yes | **88** (40+18+15+10+5) | **Recommended first** |
-| Seva Trust | 7 km | 300 | Yes | 75 (20+25+15+10+5) | Lower priority |
-| Annada Shelter | 4.5 km | 80 | Yes | 70 (30+10+15+10+5) | Lower priority |
-| Care Kitchen | 3 km | 200 | No | 80 (30+25+15+10+0) | Second — loses 5 pts, unverified |
-
-Hope Foundation ranks first despite a smaller capacity, because it is
-closest and verified; Care Kitchen is close and big enough, but loses
-its 5 verification points. (Exact totals depend on the minutes remaining
-at the moment of the demo — the breakdown is shown on screen, so explain
-it from the breakdown, not from memory.)
-
-## How to run
-
-```bash
-python -m venv venv
-# Windows:  venv\Scripts\activate
-# Mac/Linux: source venv/bin/activate
-pip install -r requirements.txt
-python app.py
-```
-
-Open **http://127.0.0.1:5000** in a browser.
-
-The SQLite file `foodbridge.db` is created on first run and seeded
-automatically — **do not ship a stale .db**; delete it and re-run to
-re-seed. A `Demo Reset` button (and `POST /api/reset`) restores the
-seed data at any time.
-
-## 5-minute viva demo flow
-
-| Min | What to do | What to say |
-| --- | --- | --- |
-| 0:00–0:30 | Open the app; point at the dashboard | "Seed data: 85 meals rescued, 2 pickups already done." |
-| 0:30–1:30 | **Module 1** — Donor form: create a listing, e.g. "Dal Khichdi, 100 meals, veg, 60 min" | "Listing created, live countdown is running, status Available." |
-| 1:30–2:30 | **Module 2** — select that listing, show the ranked NGOs and the score breakdown | "Match Score is Distance 40 + Quantity 25 + Urgency 20 + Category 10 + Verification 5. Hope Foundation ranks first." |
-| 2:30–3:30 | Click **Claim** on the top NGO | "Claiming locks the listing and generates a 4-digit OTP." |
-| 3:30–4:15 | **Module 3** — enter a **wrong OTP** first | "Wrong OTP is rejected — handover cannot be faked." |
-| 4:15–5:00 | Enter the **correct OTP**, then show the dashboard | "Listing is Collected; meals rescued and pickups have increased." |
+| Layer | Technology |
+|---|---|
+| Backend | Java 17, Spring Boot 3.3.5, Spring Security (JWT), Spring Data JPA |
+| AI agents | LangChain4j with an OpenAI-compatible LLM API (Groq, `openai/gpt-oss-120b`) |
+| Code execution | Judge0 → Piston → Wandbox fallback chain |
+| Frontend | React 18 + Vite, plain CSS |
+| Database | PostgreSQL (Neon) |
+| Deployment | Render (backend, Docker), Vercel (frontend) |
+| Email | Brevo API for OTP emails in production, Gmail SMTP locally |
 
 ## Project structure
 
 ```
-app.py                 Flask app, SQLite storage, all API routes
-matching.py            Match Score logic (separate module for the viva)
-templates/index.html   Frontend page (3 modules + dashboard)
-static/style.css       Styling
-static/app.js          Frontend logic (fetch API, countdown, OTP flow)
-requirements.txt       Flask only
-README.md              This file
-foodbridge.db          Created on first run (not shipped)
+agentCoder/
+├── backend/          # Spring Boot API
+│   └── src/main/java/com/agentcoder/
+│       ├── config/       # Security, JWT, CORS, LLM beans
+│       ├── controller/   # REST endpoints (auth, agent runs, code check)
+│       ├── dto/          # Request/response shapes
+│       ├── entity/       # JPA entities (User, ChatSession, AgentMessage)
+│       ├── repository/   # Spring Data JPA repositories
+│       └── service/
+│           ├── agents/   # Planner, Coder, Reviewer, CodeChecker (@AiService)
+│           ├── OrchestratorService.java  # the multi-agent loop (MAX_ITERATIONS = 3)
+│           ├── SandboxService.java       # Judge0 → Piston → Wandbox execution
+│           └── CodeCheckService.java     # Check My Code
+└── frontend-react/   # React + Vite UI
+    └── src/
+        ├── components/   # Landing, Login/OTP, Dashboard, Check Code, History
+        └── api.js        # all backend calls in one place
 ```
 
-API (all JSON): `GET /api/board` · `GET /api/matches/<listing_id>` ·
-`POST /api/listings` · `POST /api/organizations` · `POST /api/claims` ·
-`POST /api/verify` · `POST /api/reset`
+## Run it locally
 
-## Honest note — what this build is / is not
+**Prerequisites:** Java 17, Docker Desktop, Node.js LTS, and a free Groq API key.
 
-- ✅ Working: all 3 modules above, Match Score, OTP handover, dashboard,
-  Demo Reset, local SQLite persistence.
-- ⚠️ **Demo simplifications (say these in the viva, don't hide them):**
-  this standalone ZIP uses **local SQLite + the demo OTP shown on screen**
-  (not SMS), no **Firebase Auth**, no **live Google Maps**, no **FCM
-  push notifications**. Those are in the proposal as architecture /
-  future scope (proposal pp. 9, 13, 15), and would be the next steps with
-  real organisations — the matching, claiming and verification logic
-  here is the same either way.
+### 1. Database
+
+```powershell
+cd backend
+docker compose up -d
+```
+
+### 2. Backend
+
+Open `backend/pom.xml` in IntelliJ as a project (trust it, select JDK 17), then in **Run → Edit Configurations** add these environment variables:
+
+```
+LLM_API_KEY=YOUR_GROQ_API_KEY
+LLM_MODEL=openai/gpt-oss-120b
+JWT_SECRET=YOUR_OWN_LONG_RANDOM_SECRET
+MAIL_USERNAME=YOUR_GMAIL
+MAIL_PASSWORD=YOUR_GMAIL_APP_PASSWORD
+```
+
+Run `AgentCoderApplication`. The backend starts on `http://localhost:8080`.
+*(Without mail settings, OTP codes are printed in the console for local testing.)*
+
+### 3. Frontend
+
+```powershell
+cd frontend-react
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`, sign up, verify the OTP, and run your first prompt.
+
+## API overview
+
+| Endpoint | Description |
+|---|---|
+| `POST /api/auth/register` | Register and send email OTP |
+| `POST /api/auth/verify-otp` | Verify OTP, receive JWT |
+| `POST /api/auth/resend-otp` | Resend OTP (60s cooldown) |
+| `POST /api/auth/login` | Login, receive JWT |
+| `POST /api/agent/run` | Run the multi-agent loop (SSE stream) |
+| `POST /api/agent/check-code` | Check pasted code: score, issues, fixed code |
+| `GET /api/agent/sessions` | Your run history |
+| `GET /api/agent/sessions/{id}` | One run with all agent messages |
+
+## Notes
+
+- The sandbox tries Judge0 first, then Piston, then Wandbox (free, no key). If every sandbox is unreachable, the Reviewer falls back to a static code review instead of failing the run.
+- The free LLM tier has a per-minute token limit, so back-to-back runs may need a short wait.
+
+## Author
+
+Built by **Aditya Kumar** — BE (AI & ML) student, ISBM College of Engineering, Pune.
