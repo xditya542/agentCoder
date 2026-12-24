@@ -3,12 +3,14 @@ import { useEffect, useMemo, useState } from 'react';
 // Extract an HTML page from the output or code (printed by Python/Java or
 // returned directly by the Coder). If found, a live preview is shown.
 export function extractHtml(code, output) {
-  for (const text of [output, code]) {
+  for (const text of [code, output]) {
     if (!text) continue;
     const start = text.search(/<!doctype\s+html|<html[\s>]/i);
     if (start === -1) continue;
     const end = text.toLowerCase().lastIndexOf('</html>');
     if (end === -1) continue;
+    // Never preview a sandbox/Cloudflare error page as if it were output.
+    if (/cloudflare|you have been blocked|attention required/i.test(text)) continue;
     return text.slice(start, end + '</html>'.length);
   }
   return '';

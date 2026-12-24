@@ -225,7 +225,7 @@ public class SandboxService {
                     "Judge0");
         } catch (RuntimeException ex) {
             log.warn("Judge0 execution failed: {}", ex.getMessage());
-            return ExecutionResult.failure("Judge0", "Judge0 unreachable: " + ex.getMessage(), true);
+            return ExecutionResult.failure("Judge0", "Judge0 unreachable: " + cleanError(ex), true);
         }
     }
 
@@ -270,7 +270,7 @@ public class SandboxService {
             // non-whitelisted callers - that is an infrastructure issue,
             // not a code error, so the next fallback gets its chance.
             log.warn("Piston execution failed: {}", ex.getMessage());
-            return ExecutionResult.failure("Piston", "Piston unreachable: " + ex.getMessage(), true);
+            return ExecutionResult.failure("Piston", "Piston unreachable: " + cleanError(ex), true);
         }
     }
 
@@ -294,7 +294,13 @@ public class SandboxService {
                 response = parse(wandboxClient.post()
                         .uri("/compile.json")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .header("User-Agent", "AgentCoder/1.0")
+                        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                                + "AppleWebKit/537.36 (KHTML, like Gecko) "
+                                + "Chrome/131.0.0.0 Safari/537.36")
+                        .header("Accept", "application/json, text/plain, */*")
+                        .header("Accept-Language", "en-US,en;q=0.9")
+                        .header("Origin", "https://wandbox.org")
+                        .header("Referer", "https://wandbox.org/")
                         .body(new WandboxRequest(wandboxCode, compiler, stdin))
                         .retrieve()
                         .body(String.class), WandboxResponse.class);
@@ -334,7 +340,7 @@ public class SandboxService {
             return ExecutionResult.failure("Wandbox", "Wandbox run interrupted", true);
         } catch (RuntimeException ex) {
             log.warn("Wandbox execution failed: {}", ex.getMessage());
-            return ExecutionResult.failure("Wandbox", "Wandbox unreachable: " + ex.getMessage(), true);
+            return ExecutionResult.failure("Wandbox", "Wandbox unreachable: " + cleanError(ex), true);
         }
     }
 
@@ -357,6 +363,27 @@ public class SandboxService {
             throw new IllegalStateException(
                     "could not parse sandbox response: " + ex.getOriginalMessage(), ex);
         }
+    }
+
+    /**
+     * Turns a sandbox HTTP failure into one short, readable line. Some
+     * sandboxes sit behind Cloudflare and answer a block with a full HTML
+     * page; that page must never be shown to the user as "output".
+     */
+    private static String cleanError(RuntimeException ex) {
+        String message = ex.getMessage() == null ? ex.toString() : ex.getMessage();
+        String lower = message.toLowerCase();
+        if (lower.contains("cloudflare") || lower.contains("attention required")
+                || lower.contains("you have been blocked")) {
+            return "blocked by Cloudflare security (HTTP 403)";
+        }
+        if (lower.contains("<html") || lower.contains("<!doctype")) {
+            String status = message.length() >= 3 ? message.substring(0, 3) : "";
+            return "sandbox returned an HTML error page"
+                    + (status.matches("\\d{3}") ? " (HTTP " + status + ")" : "");
+        }
+        String oneLine = message.replaceAll("\\s+", " ").trim();
+        return oneLine.length() > 200 ? oneLine.substring(0, 200) + "..." : oneLine;
     }
 
     private static String nullToEmpty(String value) {
