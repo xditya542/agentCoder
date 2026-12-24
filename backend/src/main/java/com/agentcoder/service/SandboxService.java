@@ -113,9 +113,31 @@ public class SandboxService {
             Map.entry("typescript", "typescript-5.6.2"),
             Map.entry("ts", "typescript-5.6.2"));
 
+    /** Paiza.IO language names (guest API, no key needed). */
+    private static final Map<String, String> PAIZA_LANGUAGES = Map.ofEntries(
+            Map.entry("c", "c"),
+            Map.entry("cpp", "cpp"),
+            Map.entry("c++", "cpp"),
+            Map.entry("csharp", "csharp"),
+            Map.entry("c#", "csharp"),
+            Map.entry("go", "go"),
+            Map.entry("java", "java"),
+            Map.entry("javascript", "javascript"),
+            Map.entry("js", "javascript"),
+            Map.entry("kotlin", "kotlin"),
+            Map.entry("php", "php"),
+            Map.entry("python", "python3"),
+            Map.entry("python3", "python3"),
+            Map.entry("ruby", "ruby"),
+            Map.entry("rust", "rust"),
+            Map.entry("swift", "swift"),
+            Map.entry("typescript", "typescript"),
+            Map.entry("ts", "typescript"));
+
     private final RestClient judge0Client;
     private final RestClient pistonClient;
     private final RestClient wandboxClient;
+    private final RestClient paizaClient;
     private final String apiKey;
     private final String apiHost;
     private final boolean pistonFallbackEnabled;
@@ -132,6 +154,7 @@ public class SandboxService {
         this.judge0Client = client(judge0BaseUrl, timeoutSeconds);
         this.pistonClient = client(pistonUrl, timeoutSeconds);
         this.wandboxClient = client(wandboxUrl, timeoutSeconds);
+        this.paizaClient = client("https://paiza.io", timeoutSeconds);
         this.apiKey = apiKey;
         this.apiHost = apiHost;
         this.pistonFallbackEnabled = pistonFallbackEnabled;
@@ -178,6 +201,11 @@ public class SandboxService {
             }
             infraErrors.append("\nPiston fallback also failed: ").append(piston.stderr());
         }
+        ExecutionResult paiza = executeOnPaiza(code, normalized, input);
+        if (!paiza.infrastructureError()) {
+            return paiza;
+        }
+        infraErrors.append("\nPaiza fallback also failed: ").append(paiza.stderr());
         if (wandboxFallbackEnabled) {
             ExecutionResult wandbox = executeOnWandbox(code, normalized, input);
             if (!wandbox.infrastructureError()) {
@@ -271,6 +299,68 @@ public class SandboxService {
             // not a code error, so the next fallback gets its chance.
             log.warn("Piston execution failed: {}", ex.getMessage());
             return ExecutionResult.failure("Piston", "Piston unreachable: " + cleanError(ex), true);
+        }
+    }
+
+    // -------------------------------------------------------------- Paiza
+
+    /**
+     * Paiza.IO guest runner - free, no API key, and not behind a
+     * Cloudflare block for datacenter IPs (unlike Wandbox on Render).
+     * Create a runner, then poll get_details until it completes.
+     */
+    private ExecutionResult executeOnPaiza(String code, String language, String stdin) {
+        String paizaLanguage = PAIZA_LANGUAGES.get(language);
+        if (paizaLanguage == null) {
+            return ExecutionResult.failure("Paiza", "Paiza does not support: " + language, true);
+        }
+        try {
+            PaizaCreateResponse created = parse(paizaClient.post()
+                    .uri("/runners/create")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new PaizaCreateRequest(code, paizaLanguage, stdin, "guest"))
+                    .retrieve()
+                    .body(String.class), PaizaCreateResponse.class);
+            if (created == null || created.id() == null) {
+                return ExecutionResult.failure("Paiza", "Paiza returned an empty response", true);
+            }
+            PaizaDetailsResponse details = null;
+            for (int attempt = 0; attempt < 20; attempt++) {
+                Thread.sleep(1500);
+                details = parse(paizaClient.get()
+                        .uri(uriBuilder -> uriBuilder
+                                .path("/runners/get_details")
+                                .queryParam("id", created.id())
+                                .queryParam("api_key", "guest")
+                                .build())
+                        .retrieve()
+                        .body(String.class), PaizaDetailsResponse.class);
+                if (details != null && "completed".equals(details.status())) {
+                    break;
+                }
+            }
+            if (details == null || !"completed".equals(details.status())) {
+                return ExecutionResult.failure("Paiza", "Paiza run timed out", true);
+            }
+            boolean buildOk = details.buildResult() == null
+                    || "success".equals(details.buildResult());
+            boolean accepted = buildOk && "success".equals(details.result());
+            String compileOutput = (nullToEmpty(details.buildStdout())
+                    + nullToEmpty(details.buildStderr())).trim();
+            return new ExecutionResult(
+                    accepted,
+                    nullToEmpty(details.stdout()),
+                    nullToEmpty(details.stderr()),
+                    compileOutput,
+                    accepted ? "Accepted" : "Error",
+                    false,
+                    "Paiza (free sandbox fallback)");
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return ExecutionResult.failure("Paiza", "Paiza run interrupted", true);
+        } catch (RuntimeException ex) {
+            log.warn("Paiza execution failed: {}", ex.getMessage());
+            return ExecutionResult.failure("Paiza", "Paiza unreachable: " + cleanError(ex), true);
         }
     }
 
@@ -464,5 +554,26 @@ public class SandboxService {
             @JsonProperty("compiler_error") String compilerError,
             @JsonProperty("program_output") String programOutput,
             @JsonProperty("program_error") String programError) {
+    }
+
+    private record PaizaCreateRequest(
+            @JsonProperty("source_code") String sourceCode,
+            String language,
+            String input,
+            @JsonProperty("api_key") String apiKey) {
+    }
+
+    private record PaizaCreateResponse(String id, String status) {
+    }
+
+    private record PaizaDetailsResponse(
+            String id,
+            String status,
+            @JsonProperty("build_stdout") String buildStdout,
+            @JsonProperty("build_stderr") String buildStderr,
+            @JsonProperty("build_result") String buildResult,
+            String stdout,
+            String stderr,
+            String result) {
     }
 }
