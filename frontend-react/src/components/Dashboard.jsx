@@ -30,17 +30,19 @@ const EXAMPLES = [
   { label: 'HTML Page · Python', prompt: 'Write a Python program that prints a complete HTML page with a heading "My College" and a table of 3 students with name and marks, with CSS styling' },
 ];
 
-// Dashboard — Page 2 and Page 3:
-//   Page 2 (home): greeting, example prompts on the left, prompt box on the
-//                  right with the Run Agent button, and History.
-//   Page 3 (run):  opens when a run starts — A1-A4 boxes live, code + output below.
-// Run state lives here, so the run continues if the user returns to Page 2.
+// Which step (1-4) and progress % a backend status means on the run page.
+const STEP_OF = { PLANNING: 1, CODING: 2, FIXING: 2, TESTING: 3, COMPLETED: 4, FAILED: 4 };
+const PROGRESS_OF = { PLANNING: 18, CODING: 42, FIXING: 55, TESTING: 72, COMPLETED: 100, FAILED: 100 };
+
+// Dashboard — simple white + teal multi-page UI with a left sidebar:
+//   Home (prompt) | Check Code | History | Run page (A1-A4 + code tabs)
+// Run state lives here, so the run continues if the user opens another page.
 export default function Dashboard({ user, page, onNavigate, onLogout, onSessionExpired }) {
-  const [tab, setTab] = useState('home'); // within Page 2: 'home' | 'check' | 'history'
+  const [tab, setTab] = useState('home'); // 'home' | 'check' | 'history'
   const [prompt, setPrompt] = useState('');
   const [language, setLanguage] = useState('auto');
-  const [runLanguage, setRunLanguage] = useState(''); // label shown on Page 3
-  const [runPrompt, setRunPrompt] = useState(''); // shown on Page 3
+  const [runLanguage, setRunLanguage] = useState('');
+  const [runPrompt, setRunPrompt] = useState('');
   const [running, setRunning] = useState(false);
   const [events, setEvents] = useState([]);
   const [code, setCode] = useState('');
@@ -72,7 +74,6 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
     loadSessions();
   }, [loadSessions]);
 
-  // Scroll the feed down as new events arrive.
   useEffect(() => {
     const el = feedRef.current;
     if (el) el.scrollTop = el.scrollHeight;
@@ -92,13 +93,13 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
     setRunPrompt(text);
     setRunLanguage(LANGUAGES.find((l) => l.value === language)?.label || '');
     setRunning(true);
-    onNavigate('run'); // open the result page (Page 3) when the run starts
+    onNavigate('run');
 
     try {
       await runAgent(text, (ev) => {
         setEvents((prev) => [...prev, ev]);
         if (ev.code) setCode(ev.code);
-        if (ev.output) setOutput(ev.output);
+        if (ev.output && ev.status !== 'PLANNING') setOutput(ev.output);
         if (ev.status === 'COMPLETED') setNotice('Run completed. Code is ready.');
         if (ev.status === 'FAILED') setError(ev.message || 'Run failed. Please try again.');
       }, language);
@@ -110,7 +111,7 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
       setError(err.message);
     } finally {
       setRunning(false);
-      loadSessions(); // refresh history with the new run
+      loadSessions();
     }
   }
 
@@ -124,11 +125,23 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
     }
   }
 
+  function goTab(next) {
+    setTab(next);
+    if (page !== 'home') onNavigate('home');
+    if (next === 'history') loadSessions();
+  }
+
   const lastStatus = events[events.length - 1]?.status;
   const firstName = (user.name || user.email || 'User').trim().split(' ')[0];
+  const stepNo = STEP_OF[lastStatus] || 1;
+  const progress = running || lastStatus ? PROGRESS_OF[lastStatus] || 8 : 0;
+  const reviewText = [...events].reverse().find((ev) => ev.agentName === 'ReviewerAgent')?.message || '';
+  const runTitle = runPrompt
+    ? runPrompt.length > 58 ? runPrompt.slice(0, 58) + '…' : runPrompt
+    : 'Agent Run';
 
-  const header = (
-    <header className="topbar">
+  const sidebar = (
+    <aside className="sidebar">
       <div className="topbar-brand">
         <div className="brand-mark small-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -140,10 +153,48 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
           <b className="topbar-title">
             Agent<span>Coder</span>
           </b>
-          <small>Planner · Coder · Sandbox · Reviewer</small>
+          <small>Multi-Agent AI</small>
         </div>
       </div>
-      <div className="topbar-user">
+
+      <nav className="side-nav" aria-label="Main">
+        <button
+          type="button"
+          className={page === 'home' && tab === 'home' ? 'side-link active' : 'side-link'}
+          onClick={() => goTab('home')}
+        >
+          <span className="side-ico" aria-hidden="true">⌂</span> Home
+        </button>
+        <button
+          type="button"
+          className={page === 'home' && tab === 'check' ? 'side-link active' : 'side-link'}
+          onClick={() => goTab('check')}
+        >
+          <span className="side-ico" aria-hidden="true">✓</span> Check My Code
+        </button>
+        <button
+          type="button"
+          className={page === 'home' && tab === 'history' ? 'side-link active' : 'side-link'}
+          onClick={() => goTab('history')}
+        >
+          <span className="side-ico" aria-hidden="true">◷</span> History
+          {sessions.length > 0 && <span className="side-count">{sessions.length}</span>}
+        </button>
+        {events.length > 0 && (
+          <button
+            type="button"
+            className={page === 'run' ? 'side-link active' : 'side-link'}
+            onClick={() => onNavigate('run')}
+          >
+            <span className="side-ico" aria-hidden="true">{running ? '●' : '▶'}</span>
+            {running ? 'Live Run' : 'Last Run'}
+          </button>
+        )}
+      </nav>
+
+      <div className="side-spacer" />
+
+      <div className="side-user">
         <div className="avatar" aria-hidden="true">
           {(user.name || user.email || 'A').trim().charAt(0).toUpperCase()}
         </div>
@@ -151,244 +202,240 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
           <b>{user.name || 'User'}</b>
           <small>{user.email}</small>
         </div>
-        <button type="button" className="logout-btn" onClick={onLogout}>
-          Logout
-        </button>
       </div>
-    </header>
+      <button type="button" className="logout-btn" onClick={onLogout}>
+        Logout
+      </button>
+    </aside>
   );
 
-  // ---------------- Page 3: agent run / result page ----------------
+  // ---------------- Run page ----------------
   if (page === 'run') {
     return (
-      <div className="app-shell">
-        {header}
-
-        <div className="run-head">
-          <button type="button" className="back-btn" onClick={() => onNavigate('home')}>
-            ← {running ? 'Prompt Page' : 'New Prompt'}
-          </button>
-          <div className="run-title">
-            <h2>Agent Run</h2>
-            {lastStatus && (
-              <span className={`status-pill st-${lastStatus.toLowerCase()}`}>{lastStatus}</span>
-            )}
-            {running && <span className="live-badge">LIVE</span>}
-          </div>
-        </div>
-
-        {runPrompt && (
-          <p className="run-prompt">
-            <b>Prompt:</b> {runPrompt}
-          </p>
-        )}
-
-        {error && (
-          <div className="alert alert-error" role="alert">
-            {error}
-          </div>
-        )}
-        {notice && !error && <div className="alert alert-ok">{notice}</div>}
-
-        {/* Replit-style run page: agent checklist on the left,
-            generated code and output on the right. */}
-        <main className="run-layout">
-          <div className="run-left">
-            <section className="card">
-              <div className="card-head">
-                <span className="card-title">Agents — Live Status</span>
-                {running && <span className="live-badge">LIVE</span>}
-              </div>
-              <AgentTimeline events={events} running={running} />
-            </section>
-
-            <section className="card">
-              <div className="card-head">
-                <span className="card-title">Agent Messages / Plan</span>
-              </div>
-              {events.length === 0 ? (
-                <p className="empty">
-                  {running
-                    ? 'PlannerAgent is working… the plan will appear here live.'
-                    : 'The plan and agent messages will appear here live during the run.'}
-                </p>
-              ) : (
-                <div className="feed" ref={feedRef}>
-                  {events.map((ev, i) => (
-                    <article key={i} className="feed-item">
-                      <div className="feed-meta">
-                        <b>{ev.agentName}</b>
-                        <span className="feed-status">{ev.status}</span>
-                        {ev.iteration > 0 && <span>Try {ev.iteration}/3</span>}
-                      </div>
-                      {ev.message && <p>{ev.message}</p>}
-                      {ev.output && ev.status === 'PLANNING' && (
-                        <pre className="plan-block">{ev.output}</pre>
-                      )}
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {!running && (
-              <button
-                type="button"
-                className="primary-btn"
-                onClick={() => onNavigate('home')}
-              >
+      <div className="dash-shell">
+        {sidebar}
+        <div className="dash-main">
+          <div className="run-head">
+            <div>
+              <button type="button" className="back-btn" onClick={() => goTab('home')}>
                 ← New Prompt
               </button>
-            )}
+              <div className="run-title">
+                <h2>{runTitle}</h2>
+                {lastStatus && (
+                  <span className={`status-pill st-${lastStatus.toLowerCase()}`}>{lastStatus}</span>
+                )}
+                {running && <span className="live-badge">LIVE</span>}
+              </div>
+              {runPrompt && (
+                <p className="run-prompt">
+                  <b>Prompt:</b> {runPrompt}
+                  {runLanguage && runLanguage !== 'Auto' ? ` · ${runLanguage}` : ''}
+                  {` · Step ${stepNo} of 4`}
+                </p>
+              )}
+            </div>
           </div>
 
-          <div className="run-right">
-            <CodePanel code={code} output={output} language={runLanguage} />
+          <div className="run-progress" aria-hidden="true">
+            <i style={{ width: `${progress}%` }} />
           </div>
-        </main>
 
-        <footer className="app-foot">
-          AgentCoder · Spring Boot + LangChain4j + Judge0 · Code runs safely in a sandbox
-        </footer>
+          {error && (
+            <div className="alert alert-error" role="alert">
+              {error}
+            </div>
+          )}
+          {notice && !error && <div className="alert alert-ok">{notice}</div>}
+
+          <main className="run-layout">
+            <div className="run-left">
+              <section className="card">
+                <div className="card-head">
+                  <span className="card-title">Agents</span>
+                  {running && <span className="live-badge">LIVE</span>}
+                </div>
+                <AgentTimeline events={events} running={running} />
+              </section>
+
+              <section className="card">
+                <div className="card-head">
+                  <span className="card-title">Agent Messages / Plan</span>
+                </div>
+                {events.length === 0 ? (
+                  <p className="empty">
+                    {running
+                      ? 'PlannerAgent is working… the plan will appear here live.'
+                      : 'The plan and agent messages will appear here live during the run.'}
+                  </p>
+                ) : (
+                  <div className="feed" ref={feedRef}>
+                    {events.map((ev, i) => (
+                      <article key={i} className="feed-item">
+                        <div className="feed-meta">
+                          <b>{ev.agentName}</b>
+                          <span className="feed-status">{ev.status}</span>
+                          {ev.iteration > 0 && <span>Try {ev.iteration}/3</span>}
+                        </div>
+                        {ev.message && <p>{ev.message}</p>}
+                        {ev.output && ev.status === 'PLANNING' && (
+                          <pre className="plan-block">{ev.output}</pre>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            <div className="run-right">
+              <CodePanel code={code} output={output} language={runLanguage} review={reviewText} />
+              <div className="run-actions">
+                <button
+                  type="button"
+                  className="primary-btn"
+                  onClick={handleRun}
+                  disabled={running || !prompt.trim()}
+                >
+                  {running ? 'Agents are running…' : '↻ Run Again'}
+                </button>
+                <button type="button" className="copy-btn" onClick={() => goTab('home')}>
+                  New Prompt
+                </button>
+                <button type="button" className="copy-btn" onClick={() => goTab('check')}>
+                  Check My Code
+                </button>
+              </div>
+            </div>
+          </main>
+
+          <footer className="app-foot">AgentCoder · Code runs safely in a sandbox</footer>
+        </div>
       </div>
     );
   }
 
-  // ---------------- Page 2: prompt page ----------------
+  // ---------------- Home / Check / History pages ----------------
   return (
-    <div className="app-shell">
-      {header}
-
-      <section className="bolt-hero">
-        <p className="bolt-namaste">Namaste, {firstName} 👋</p>
-        <h2>What do you want to build?</h2>
-        <p className="bolt-sub">
-          Describe the program. Four agents will plan, write, test and review it.
-        </p>
-      </section>
-
-      <nav className="tabs tabs-center" aria-label="Main">
-        <button
-          type="button"
-          className={tab === 'home' ? 'tab active' : 'tab'}
-          onClick={() => setTab('home')}
-        >
-          Prompt
-        </button>
-        <button
-          type="button"
-          className={tab === 'check' ? 'tab active' : 'tab'}
-          onClick={() => setTab('check')}
-        >
-          Check Code
-        </button>
-        <button
-          type="button"
-          className={tab === 'history' ? 'tab active' : 'tab'}
-          onClick={() => { setTab('history'); loadSessions(); }}
-        >
-          History{sessions.length ? ` (${sessions.length})` : ''}
-        </button>
-        {events.length > 0 && (
-          <button type="button" className="tab" onClick={() => onNavigate('run')}>
-            {running ? '● Live Run' : 'Last Run'}
-          </button>
-        )}
-      </nav>
-
-      {tab === 'check' ? (
-        <CheckCodePanel onSessionExpired={onSessionExpired} onChecked={loadSessions} />
-      ) : tab === 'history' ? (
-        <HistoryPanel
-          sessions={sessions}
-          loading={historyLoading}
-          error={historyError}
-          selected={selected}
-          onSelect={handleSelectSession}
-          onRefresh={loadSessions}
-        />
-      ) : (
-        <main className="bolt-prompt">
-          <section className="card prompt-card bolt-card">
-            <textarea
-              className="prompt-box bolt-box"
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              onKeyDown={(e) => {
-                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !running) handleRun();
-              }}
-              placeholder="Describe the program you want…  Example: Write a Python program for bubble sort"
-              rows={5}
-              disabled={running}
-              aria-label="Prompt"
+    <div className="dash-shell">
+      {sidebar}
+      <div className="dash-main">
+        {tab === 'check' ? (
+          <>
+            <section className="bolt-hero">
+              <h2>Check My Code</h2>
+              <p className="bolt-sub">
+                Paste your code. It runs in the sandbox and the Reviewer gives a score out of 10.
+              </p>
+            </section>
+            <CheckCodePanel onSessionExpired={onSessionExpired} onChecked={loadSessions} />
+          </>
+        ) : tab === 'history' ? (
+          <>
+            <section className="bolt-hero">
+              <h2>History</h2>
+              <p className="bolt-sub">Your previous runs and code checks, newest first.</p>
+            </section>
+            <HistoryPanel
+              sessions={sessions}
+              loading={historyLoading}
+              error={historyError}
+              selected={selected}
+              onSelect={handleSelectSession}
+              onRefresh={loadSessions}
             />
+          </>
+        ) : (
+          <>
+            <section className="bolt-hero">
+              <p className="bolt-namaste">Namaste, {firstName}</p>
+              <h2>What do you want to build?</h2>
+              <p className="bolt-sub">
+                Describe the program. Four agents will plan, write, test and review it.
+              </p>
+            </section>
 
-            {error && (
-              <div className="alert alert-error" role="alert">
-                {error}
-              </div>
-            )}
-            {notice && !error && <div className="alert alert-ok">{notice}</div>}
-
-            <div className="bolt-controls">
-              <div className="language-row bolt-language">
-                <label htmlFor="language-select">Language</label>
-                <select
-                  id="language-select"
-                  className="language-select"
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
+            <main className="bolt-prompt">
+              <section className="card prompt-card">
+                <textarea
+                  className="prompt-box bolt-box"
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  onKeyDown={(e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !running) handleRun();
+                  }}
+                  placeholder="Describe the program you want…  Example: Write a Python program for bubble sort"
+                  rows={5}
                   disabled={running}
-                >
-                  {LANGUAGES.map((l) => (
-                    <option key={l.value} value={l.value}>
-                      {l.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  aria-label="Prompt"
+                />
 
-              {lastStatus && (
-                <span className={`status-pill st-${lastStatus.toLowerCase()}`}>{lastStatus}</span>
-              )}
-
-              <button
-                type="button"
-                className="primary-btn bolt-run-btn"
-                onClick={handleRun}
-                disabled={running}
-              >
-                {running ? (
-                  <>
-                    <span className="spinner" aria-hidden="true" /> Agents are running…
-                  </>
-                ) : (
-                  '▶ Run Agent'
+                {error && (
+                  <div className="alert alert-error" role="alert">
+                    {error}
+                  </div>
                 )}
-              </button>
-            </div>
-            <p className="bolt-hint">Tip: press Ctrl + Enter to run</p>
-          </section>
+                {notice && !error && <div className="alert alert-ok">{notice}</div>}
 
-          <div className="bolt-chips" aria-label="Example prompts">
-            {EXAMPLES.map((ex) => (
-              <button
-                key={ex.label}
-                type="button"
-                className="bolt-chip"
-                disabled={running}
-                onClick={() => setPrompt(ex.prompt)}
-              >
-                {ex.label}
-              </button>
-            ))}
-          </div>
-        </main>
-      )}
+                <div className="bolt-controls">
+                  <div className="language-row">
+                    <label htmlFor="language-select">Language</label>
+                    <select
+                      id="language-select"
+                      className="language-select"
+                      value={language}
+                      onChange={(e) => setLanguage(e.target.value)}
+                      disabled={running}
+                    >
+                      {LANGUAGES.map((l) => (
+                        <option key={l.value} value={l.value}>
+                          {l.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
 
-      <footer className="app-foot">
-        AgentCoder · Spring Boot + LangChain4j + Judge0 · Code runs safely in a sandbox
-      </footer>
+                  {lastStatus && (
+                    <span className={`status-pill st-${lastStatus.toLowerCase()}`}>{lastStatus}</span>
+                  )}
+
+                  <button
+                    type="button"
+                    className="primary-btn bolt-run-btn"
+                    onClick={handleRun}
+                    disabled={running}
+                  >
+                    {running ? (
+                      <>
+                        <span className="spinner" aria-hidden="true" /> Agents are running…
+                      </>
+                    ) : (
+                      '▶ Run Agent'
+                    )}
+                  </button>
+                </div>
+                <p className="bolt-hint">Tip: press Ctrl + Enter to run</p>
+              </section>
+
+              <div className="bolt-chips" aria-label="Example prompts">
+                {EXAMPLES.map((ex) => (
+                  <button
+                    key={ex.label}
+                    type="button"
+                    className="bolt-chip"
+                    disabled={running}
+                    onClick={() => setPrompt(ex.prompt)}
+                  >
+                    {ex.label}
+                  </button>
+                ))}
+              </div>
+            </main>
+          </>
+        )}
+
+        <footer className="app-foot">AgentCoder · Code runs safely in a sandbox</footer>
+      </div>
     </div>
   );
 }

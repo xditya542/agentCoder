@@ -16,14 +16,27 @@ export function extractHtml(code, output) {
   return '';
 }
 
-// CodePanel — generated code + output, with a copy button.
-// If HTML is found, the "HTML Preview" button shows the page live.
-export default function CodePanel({ code, output, language }) {
+const FILE_NAME = {
+  Java: 'Main.java',
+  Python: 'main.py',
+  'C++': 'main.cpp',
+  C: 'main.c',
+  JavaScript: 'main.js',
+  TypeScript: 'main.ts',
+  Go: 'main.go',
+  Rust: 'main.rs',
+  PHP: 'main.php',
+  Ruby: 'main.rb',
+  'C#': 'Program.cs',
+};
+
+// CodePanel — run page right side with Code / Output / Review tabs.
+export default function CodePanel({ code, output, language, review }) {
+  const [tab, setTab] = useState('code');
   const [copied, setCopied] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const html = useMemo(() => extractHtml(code, output), [code, output]);
 
-  // Open the preview automatically when new HTML arrives; close it when removed.
   useEffect(() => {
     setShowPreview(Boolean(html));
   }, [html]);
@@ -32,7 +45,6 @@ export default function CodePanel({ code, output, language }) {
     try {
       await navigator.clipboard.writeText(code);
     } catch {
-      // Clipboard API fallback for older browsers / file:// pages.
       const ta = document.createElement('textarea');
       ta.value = code;
       document.body.appendChild(ta);
@@ -46,53 +58,100 @@ export default function CodePanel({ code, output, language }) {
 
   return (
     <div className="code-stack">
-      <section className="card code-card">
-        <div className="card-head">
-          <span className="card-title">
-            Generated Code{language && language !== 'Auto' ? ` · ${language}` : ''}
-          </span>
-          {code && (
-            <button type="button" className="copy-btn" onClick={copyCode}>
-              {copied ? 'Copied ✓' : 'Copy'}
-            </button>
-          )}
-        </div>
-        {code ? (
-          <pre className="code-block">
-            <code>{code}</code>
-          </pre>
-        ) : (
-          <p className="empty">Run a prompt — the CoderAgent code will appear here live.</p>
-        )}
-      </section>
+      <div className="panel-tabs" role="tablist" aria-label="Code, output and review">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'code'}
+          className={tab === 'code' ? 'panel-tab active' : 'panel-tab'}
+          onClick={() => setTab('code')}
+        >
+          Code{code && tab !== 'code' ? <span className="tab-dot" /> : null}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'output'}
+          className={tab === 'output' ? 'panel-tab active' : 'panel-tab'}
+          onClick={() => setTab('output')}
+        >
+          Output{output && tab !== 'output' ? <span className="tab-dot" /> : null}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'review'}
+          className={tab === 'review' ? 'panel-tab active' : 'panel-tab'}
+          onClick={() => setTab('review')}
+        >
+          Review{review && tab !== 'review' ? <span className="tab-dot" /> : null}
+        </button>
+      </div>
 
-      <section className="card">
-        <div className="card-head">
-          <span className="card-title">Output / Result</span>
-          {html && (
-            <button
-              type="button"
-              className="copy-btn preview-btn"
-              onClick={() => setShowPreview((v) => !v)}
-            >
-              {showPreview ? 'Hide Preview' : '🌐 HTML Preview'}
-            </button>
+      {tab === 'code' && (
+        <section className="card code-card">
+          <div className="file-head">
+            <b>{FILE_NAME[language] || 'Generated Code'}{language && language !== 'Auto' ? ` · ${language}` : ''}</b>
+            {code && (
+              <button type="button" className="copy-btn" onClick={copyCode}>
+                {copied ? 'Copied ✓' : 'Copy'}
+              </button>
+            )}
+          </div>
+          {code ? (
+            <pre className="code-block attached">
+              <code>{code}</code>
+            </pre>
+          ) : (
+            <p className="empty">The CoderAgent code will appear here live.</p>
           )}
-        </div>
-        {html && showPreview && (
-          <iframe
-            className="html-preview"
-            title="Generated HTML preview"
-            srcDoc={html}
-            sandbox="allow-scripts"
-          />
-        )}
-        {output ? (
-          <pre className="output-block">{output}</pre>
-        ) : (
-          <p className="empty">The sandbox output and reviewer decision will appear here.</p>
-        )}
-      </section>
+        </section>
+      )}
+
+      {tab === 'output' && (
+        <section className="card">
+          <div className="card-head">
+            <span className="card-title">Sandbox Output</span>
+            {html && (
+              <button
+                type="button"
+                className="copy-btn"
+                onClick={() => setShowPreview((v) => !v)}
+              >
+                {showPreview ? 'Hide Preview' : 'HTML Preview'}
+              </button>
+            )}
+          </div>
+          {html && showPreview && (
+            <iframe
+              className="html-preview"
+              title="Generated HTML preview"
+              srcDoc={html}
+              sandbox="allow-scripts"
+            />
+          )}
+          {output ? (
+            <pre className="output-block">{output}</pre>
+          ) : (
+            <p className="empty">The sandbox output will appear here after the code runs.</p>
+          )}
+        </section>
+      )}
+
+      {tab === 'review' && (
+        <section className="card">
+          <div className="card-head">
+            <span className="card-title">Reviewer Decision</span>
+          </div>
+          {review ? (
+            <div className="review-box">{review}</div>
+          ) : (
+            <p className="empty">
+              The ReviewerAgent will check the code and output here after the sandbox run.
+            </p>
+          )}
+        </section>
+      )}
     </div>
   );
 }

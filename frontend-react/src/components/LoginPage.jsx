@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { login, register, verifyOtp, resendOtp, saveAuth } from '../api.js';
 
 // LoginPage — Page 1(a) Login / Page 1(b) Signup.
@@ -17,6 +17,34 @@ export default function LoginPage({ onLogin, onBack, initialMode = 'login' }) {
   const [otp, setOtp] = useState('');
   const [info, setInfo] = useState('');
   const [resendIn, setResendIn] = useState(0);
+  const otpRefs = useRef([]);
+
+  // Focus the first OTP box when the OTP screen opens.
+  useEffect(() => {
+    if (step === 'otp') otpRefs.current[0]?.focus();
+  }, [step]);
+
+  // 6-box OTP: type a digit -> next box; paste full code -> fills all boxes.
+  function handleOtpChange(index, value) {
+    const digits = value.replace(/\D/g, '');
+    if (!digits) {
+      setOtp((prev) => prev.slice(0, index) + prev.slice(index + 1));
+      return;
+    }
+    const chars = otp.padEnd(6, ' ').split('');
+    digits.slice(0, 6 - index).split('').forEach((d, i) => { chars[index + i] = d; });
+    setOtp(chars.join('').replace(/ /g, '').slice(0, 6));
+    const next = Math.min(index + digits.length, 5);
+    otpRefs.current[next]?.focus();
+  }
+
+  function handleOtpKeyDown(index, e) {
+    if (e.key === 'Backspace' && !otp[index] && index > 0) {
+      otpRefs.current[index - 1]?.focus();
+    }
+    if (e.key === 'ArrowLeft' && index > 0) otpRefs.current[index - 1]?.focus();
+    if (e.key === 'ArrowRight' && index < 5) otpRefs.current[index + 1]?.focus();
+  }
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -131,7 +159,6 @@ export default function LoginPage({ onLogin, onBack, initialMode = 'login' }) {
           <p className="brand-sub">
             {step === 'otp' ? 'Email Verification' : mode === 'login' ? 'Login Page' : 'Signup Page'} · Multi-Agent Coding Assistant
           </p>
-          <p className="brand-agents">Planner · Coder · Sandbox · Reviewer</p>
         </div>
 
         {step === 'otp' ? (
@@ -141,19 +168,26 @@ export default function LoginPage({ onLogin, onBack, initialMode = 'login' }) {
                 {info}
               </div>
             )}
-            <label className="field">
+            <div className="field">
               <span>Verification Code (sent to {email.trim()})</span>
-              <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                maxLength={6}
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="123456"
-                className="otp-input"
-              />
-            </label>
+              <div className="otp-boxes">
+                {[0, 1, 2, 3, 4, 5].map((i) => (
+                  <input
+                    key={i}
+                    ref={(el) => { otpRefs.current[i] = el; }}
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete={i === 0 ? 'one-time-code' : 'off'}
+                    aria-label={`OTP digit ${i + 1}`}
+                    value={otp[i] || ''}
+                    onChange={(e) => handleOtpChange(i, e.target.value)}
+                    onKeyDown={(e) => handleOtpKeyDown(i, e)}
+                    onFocus={(e) => e.target.select()}
+                    className={otp[i] ? 'otp-box filled' : 'otp-box'}
+                  />
+                ))}
+              </div>
+            </div>
             {error && (
               <div className="alert alert-error" role="alert">
                 {error}

@@ -76,11 +76,10 @@ export default function LandingPage({ user, onLogin, onSignup, onOpenDashboard, 
 
       {/* Hero: project name + details */}
       <main className="landing-hero">
-        <span className="hero-badge">Multi-Agent AI</span>
         <h1>
-          Agent<span>Coder</span>
+          Build code with <span>AI agents</span>
         </h1>
-        <p className="hero-sub">Multi-Agent Coding Assistant</p>
+        <p className="hero-sub">AgentCoder · Multi-Agent Coding Assistant</p>
         <p className="hero-detail">
           Enter a prompt — for example, <i>“Write a Java program for Fibonacci numbers”</i> —
           and four AI agents work together: first a plan is created, then the code is
@@ -95,17 +94,14 @@ export default function LandingPage({ user, onLogin, onSignup, onOpenDashboard, 
           ) : (
             <>
               <button type="button" className="cta-btn" onClick={onSignup}>
-                Get Started — Signup
+                Start Building
               </button>
               <button type="button" className="cta-btn ghost" onClick={onLogin}>
-                Already have an account? Login
+                Login
               </button>
             </>
           )}
         </div>
-        <p className="hero-tech">
-          Java 17 · Spring Boot · LangChain4j · Groq LLM · Judge0 Sandbox · React
-        </p>
       </main>
 
       {/* The four agents */}
@@ -126,7 +122,7 @@ export default function LandingPage({ user, onLogin, onSignup, onOpenDashboard, 
       </section>
 
       <footer className="app-foot">
-        AgentCoder · Code always runs safely in a sandbox · Agents fix errors automatically (max 3 attempts)
+        AgentCoder · Code runs safely in a sandbox · Agents fix errors automatically (max 3 attempts)
       </footer>
     </div>
   );

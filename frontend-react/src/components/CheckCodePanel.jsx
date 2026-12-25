@@ -88,129 +88,147 @@ export default function CheckCodePanel({ onSessionExpired, onChecked }) {
     setTimeout(() => setCopied(false), 1600);
   }
 
-  const scoreClass = !result
-    ? ''
-    : result.score >= 8
-      ? 'score-good'
-      : result.score >= 5
-        ? 'score-mid'
-        : 'score-bad';
+  const scoreTone = !result ? '' : result.score >= 8 ? '' : result.score >= 5 ? 'mid' : 'bad';
 
   return (
-    <main className="check-page">
-      <section className="card check-card">
-        <div className="card-head">
-          <span className="card-title">Check My Code</span>
-          <button
-            type="button"
-            className="copy-btn"
-            disabled={checking}
-            onClick={() => { setCode(SAMPLE_CODE); setLanguage('java'); }}
-          >
-            Try Sample Code
-          </button>
-        </div>
-
-        <textarea
-          className="prompt-box code-input"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          placeholder="Paste your code here…"
-          rows={14}
-          spellCheck={false}
-          disabled={checking}
-        />
-
-        <div className="check-controls">
-          <div className="language-row">
-            <label htmlFor="check-language-select">Language</label>
-            <select
-              id="check-language-select"
-              className="language-select"
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
+    <>
+      <div className="check-layout">
+        <section className="card check-card">
+          <div className="card-head">
+            <span className="card-title">Your Code</span>
+            <button
+              type="button"
+              className="copy-btn"
               disabled={checking}
+              onClick={() => { setCode(SAMPLE_CODE); setLanguage('java'); }}
             >
-              {CHECK_LANGUAGES.map((l) => (
-                <option key={l.value} value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
+              Try Sample Code
+            </button>
           </div>
-          <input
-            className="stdin-input"
-            type="text"
-            value={stdin}
-            onChange={(e) => setStdin(e.target.value)}
-            placeholder="Input (stdin) — optional, e.g. 5"
+
+          <textarea
+            className="prompt-box code-input"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder="Paste your code here…"
+            rows={14}
+            spellCheck={false}
             disabled={checking}
           />
-        </div>
 
-        {error && (
-          <div className="alert alert-error" role="alert">
-            {error}
+          <div className="check-controls">
+            <div className="language-row">
+              <label htmlFor="check-language-select">Language</label>
+              <select
+                id="check-language-select"
+                className="language-select"
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                disabled={checking}
+              >
+                {CHECK_LANGUAGES.map((l) => (
+                  <option key={l.value} value={l.value}>
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <input
+              className="stdin-input"
+              type="text"
+              value={stdin}
+              onChange={(e) => setStdin(e.target.value)}
+              placeholder="Input (stdin) — optional, e.g. 5"
+              disabled={checking}
+            />
           </div>
-        )}
 
-        <button
-          type="button"
-          className="primary-btn run-btn"
-          onClick={handleCheck}
-          disabled={checking}
-        >
-          {checking ? (
+          {error && (
+            <div className="alert alert-error" role="alert">
+              {error}
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="primary-btn run-btn"
+            onClick={handleCheck}
+            disabled={checking}
+          >
+            {checking ? (
+              <>
+                <span className="spinner" aria-hidden="true" /> Running + Reviewing…
+              </>
+            ) : (
+              '✓ Check Code'
+            )}
+          </button>
+          {checking && (
+            <p className="hint center">
+              Sandbox is running your code and the Reviewer is reading it. This can take
+              20–60 seconds. If the AI free limit comes, it waits and retries itself.
+            </p>
+          )}
+        </section>
+
+        <section className="card score-card" aria-live="polite">
+          {result ? (
             <>
-              <span className="spinner" aria-hidden="true" /> Running + Reviewing…
+              <div
+                className={`score-ring ${scoreTone}`}
+                style={{ '--p': Math.max(0, Math.min(10, result.score)) * 10 }}
+                aria-label={`Score ${result.score} out of 10`}
+              >
+                <div className="score-ring-inner">
+                  <b>{result.score}</b>
+                  <small>/ 10</small>
+                </div>
+              </div>
+              <span className={`verdict-pill ${scoreTone}`}>{result.verdict}</span>
+              <p className="score-summary">{result.summary}</p>
+              <p style={{ marginTop: 14 }}>
+                <span className={`status-pill ${result.ranSuccessfully ? 'st-completed' : 'st-failed'}`}>
+                  {result.ranSuccessfully ? 'RAN OK' : 'DID NOT RUN'}
+                </span>
+              </p>
+
+              {result.issues && result.issues.length > 0 ? (
+                <>
+                  <h4 className="check-subhead">Issues Found</h4>
+                  <ul className="issue-list">
+                    {result.issues.map((issue, i) => (
+                      <li key={i}>{issue}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p className="alert alert-ok">No issues found. Your code looks correct.</p>
+              )}
             </>
           ) : (
-            '✓ Check Code'
+            <>
+              <div className="score-ring empty-ring" aria-hidden="true">
+                <div className="score-ring-inner">
+                  <b>?</b>
+                  <small>/ 10</small>
+                </div>
+              </div>
+              <p className="score-summary">
+                {checking
+                  ? 'Running your code in the sandbox and reviewing it…'
+                  : 'Paste your code and press Check Code. Your score, issues and fixed code will appear here.'}
+              </p>
+              <p className="hint" style={{ marginTop: 12 }}>
+                No code ready? Press <b>Try Sample Code</b> — it has a small bug to find.
+              </p>
+            </>
           )}
-        </button>
-        {checking && (
-          <p className="hint center">
-            Sandbox is running your code and the Reviewer is reading it. This can take
-            20–60 seconds. If the AI free limit comes, it waits and retries itself.
-          </p>
-        )}
-      </section>
+        </section>
+      </div>
 
       {result && (
         <>
-          <section className="card check-result-card">
-            <div className="card-head">
-              <span className="card-title">Result</span>
-              <span className={`status-pill ${result.ranSuccessfully ? 'st-completed' : 'st-failed'}`}>
-                {result.ranSuccessfully ? 'RAN OK' : 'DID NOT RUN'}
-              </span>
-            </div>
-            <div className="score-row">
-              <div className={`score-badge ${scoreClass}`}>
-                <b>{result.score}</b>
-                <small>/ 10</small>
-              </div>
-              <div className="score-meta">
-                <h3 className={scoreClass}>{result.verdict}</h3>
-                <p>{result.summary}</p>
-              </div>
-            </div>
-
-            {result.issues && result.issues.length > 0 ? (
-              <>
-                <h4 className="check-subhead">Issues Found</h4>
-                <ul className="issue-list">
-                  {result.issues.map((issue, i) => (
-                    <li key={i}>{issue}</li>
-                  ))}
-                </ul>
-              </>
-            ) : (
-              <p className="alert alert-ok">No issues found. Your code looks correct.</p>
-            )}
-          </section>
-
-          <main className="dashboard-grid">
+          <div className="dashboard-grid">
             <div className="col">
               <section className="card">
                 <div className="card-head">
@@ -252,13 +270,15 @@ export default function CheckCodePanel({ onSessionExpired, onChecked }) {
                 </section>
               )}
             </div>
-          </main>
+          </div>
 
-          <button type="button" className="primary-btn" onClick={handleNewCheck}>
-            ← New Check
-          </button>
+          <div className="new-check-row">
+            <button type="button" className="primary-btn" onClick={handleNewCheck}>
+              ← New Check
+            </button>
+          </div>
         </>
       )}
-    </main>
+    </>
   );
 }
