@@ -39,7 +39,11 @@ public final class AgentDtos {
             String fixedCode,
             String executionOutput,
             String executionError,
-            boolean ranSuccessfully) {
+            boolean ranSuccessfully,
+            String timeComplexity,
+            String spaceComplexity,
+            String complexityReason,
+            String dryRun) {
     }
 
     /** One Server-Sent Event pushed to the client on every agent transition. */
@@ -51,12 +55,26 @@ public final class AgentDtos {
             String code,
             String output,
             int iteration,
+            /** Reviewer analysis; null on events before the review step. */
+            String timeComplexity,
+            String spaceComplexity,
+            String complexityReason,
+            String dryRun,
             Instant timestamp) {
 
         public static AgentEvent of(UUID sessionId, AgentStatus status, String agentName,
                                     String message, String code, String output, int iteration) {
             return new AgentEvent(sessionId, status, agentName, message, code, output,
-                    iteration, Instant.now());
+                    iteration, null, null, null, null, Instant.now());
+        }
+
+        public static AgentEvent withAnalysis(UUID sessionId, AgentStatus status, String agentName,
+                                              String message, String code, String output, int iteration,
+                                              String timeComplexity, String spaceComplexity,
+                                              String complexityReason, String dryRun) {
+            return new AgentEvent(sessionId, status, agentName, message, code, output,
+                    iteration, timeComplexity, spaceComplexity, complexityReason, dryRun,
+                    Instant.now());
         }
     }
 

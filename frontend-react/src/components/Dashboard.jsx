@@ -47,6 +47,7 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
   const [events, setEvents] = useState([]);
   const [code, setCode] = useState('');
   const [output, setOutput] = useState('');
+  const [analysis, setAnalysis] = useState(null); // complexity + dry run from Reviewer
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -90,6 +91,7 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
     setEvents([]);
     setCode('');
     setOutput('');
+    setAnalysis(null);
     setRunPrompt(text);
     setRunLanguage(LANGUAGES.find((l) => l.value === language)?.label || '');
     setRunning(true);
@@ -99,6 +101,14 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
       await runAgent(text, (ev) => {
         setEvents((prev) => [...prev, ev]);
         if (ev.code) setCode(ev.code);
+        if (ev.timeComplexity || ev.dryRun) {
+          setAnalysis({
+            timeComplexity: ev.timeComplexity || '',
+            spaceComplexity: ev.spaceComplexity || '',
+            complexityReason: ev.complexityReason || '',
+            dryRun: ev.dryRun || '',
+          });
+        }
         if (ev.output && ev.status !== 'PLANNING') setOutput(ev.output);
         if (ev.status === 'COMPLETED') setNotice('Run completed. Code is ready.');
         if (ev.status === 'FAILED') setError(ev.message || 'Run failed. Please try again.');
@@ -289,7 +299,7 @@ export default function Dashboard({ user, page, onNavigate, onLogout, onSessionE
             </div>
 
             <div className="run-right">
-              <CodePanel code={code} output={output} language={runLanguage} review={reviewText} />
+              <CodePanel code={code} output={output} language={runLanguage} review={reviewText} analysis={analysis} />
               <div className="run-actions">
                 <button
                   type="button"

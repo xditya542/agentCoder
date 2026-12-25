@@ -38,6 +38,19 @@ public interface CodeCheckerAgent {
             For Java the entry class must be "public class Main".
             Return an empty string for fixedCode when no fix is needed.
             Never wrap fixedCode in markdown code fences.
+
+            Always also fill the analysis fields for the student's code as written:
+            timeComplexity and spaceComplexity in Big-O notation, e.g. "O(n)",
+            "O(n log n)", "O(1)". complexityReason: one easy sentence saying why,
+            for example which loop, recursion or extra array causes it.
+            dryRun: a short step-by-step trace on ONE small example input (use the
+            given stdin when present), maximum 8 short steps, each line starting
+            with "Step 1:", "Step 2:" and so on, showing the main variable values
+            changing and ending with the final output. If the code does not run,
+            trace up to the line where it fails and say so in the last step.
+            If there are no meaningful variables to trace, write 2-3 steps
+            describing the main flow instead. Keep it short and in simple
+            English a student can repeat in a viva.
             """)
     CodeCheckResult check(String task);
 }

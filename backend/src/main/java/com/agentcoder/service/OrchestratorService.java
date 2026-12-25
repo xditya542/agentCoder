@@ -22,8 +22,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Stateful multi-agent loop:
@@ -45,6 +49,18 @@ public class OrchestratorService {
     public static final int MAX_ITERATIONS = 3;
 
     private static final long SSE_TIMEOUT_MS = 10 * 60 * 1000L;
+
+    /**
+     * Free LLM tiers (e.g. Groq) allow only a few thousand tokens per minute,
+     * and one run calls the model several times. When the provider says
+     * "rate limit, try again in Xs", wait that long and retry the same agent
+     * call instead of failing the whole run.
+     */
+    private static final int MAX_RATE_LIMIT_RETRIES = 3;
+    private static final long MAX_RATE_LIMIT_WAIT_SECONDS = 70;
+    private static final Pattern RETRY_AFTER_PATTERN = Pattern.compile(
+            "try again in\\s+(?:(\\d+(?:\\.\\d+)?)m)?\\s*(\\d+(?:\\.\\d+)?)?s",
+            Pattern.CASE_INSENSITIVE);
 
     private final PlannerAgent plannerAgent;
     private final CoderAgent coderAgent;
@@ -94,6 +110,7 @@ public class OrchestratorService {
                              SseEmitter emitter) {
         String lastCode = null;
         ExecutionResult lastExecution = null;
+        ReviewResult lastReview = null;
         try {
             // ---- Step 1: plan -------------------------------------------------
             send(emitter, sessionId, AgentStatus.PLANNING, "PlannerAgent",
@@ -103,7 +120,8 @@ public class OrchestratorService {
                     ? prompt
                     : prompt + "\n\n[Required target language: " + requestedLanguage
                             + ". Plan for this language only.]";
-            PlanResult plan = plannerAgent.plan(plannerPrompt);
+            PlanResult plan = callWithRateLimitRetry("PlannerAgent", AgentStatus.PLANNING,
+                    emitter, sessionId, 0, () -> plannerAgent.plan(plannerPrompt));
             if (plan == null) {
                 throw new IllegalStateException("PlannerAgent returned no plan");
             }
@@ -137,11 +155,15 @@ public class OrchestratorService {
                                 : "Writing code from the plan...",
                         null, null, iteration);
 
-                String code = fixing
-                        ? coderAgent.fixCode(buildFixTask(prompt, language, planText, lastCode,
-                                lastExecution, feedback))
-                        : coderAgent.writeCode(buildCodeTask(prompt, language, planText,
-                                exampleInput, expectedBehavior));
+                String coderTask = fixing
+                        ? buildFixTask(prompt, language, planText, lastCode,
+                                lastExecution, feedback)
+                        : buildCodeTask(prompt, language, planText,
+                                exampleInput, expectedBehavior);
+                String code = callWithRateLimitRetry("CoderAgent", codingStatus,
+                        emitter, sessionId, iteration,
+                        () -> fixing ? coderAgent.fixCode(coderTask)
+                                : coderAgent.writeCode(coderTask));
                 code = stripMarkdownFences(code);
                 if (code.isBlank()) {
                     throw new IllegalStateException("CoderAgent returned empty code");
@@ -174,14 +196,19 @@ public class OrchestratorService {
                         code, execution.combinedOutput(), iteration);
 
                 // ---- Step 4: review --------------------------------------------
-                ReviewResult review = reviewerAgent.review(buildReviewTask(prompt, language,
-                        planText, code, exampleInput, expectedBehavior, execution));
+                String reviewTask = buildReviewTask(prompt, language,
+                        planText, code, exampleInput, expectedBehavior, execution);
+                ReviewResult review = callWithRateLimitRetry("ReviewerAgent",
+                        AgentStatus.TESTING, emitter, sessionId, iteration,
+                        () -> reviewerAgent.review(reviewTask));
                 boolean approved = review != null && review.approved;
                 feedback = review == null || review.feedback == null
                         ? "Reviewer returned no feedback." : review.feedback;
+                lastReview = review;
 
                 session = loadSession(sessionId);
-                saveMessage(session, MessageRole.ASSISTANT, "ReviewerAgent", feedback,
+                saveMessage(session, MessageRole.ASSISTANT, "ReviewerAgent",
+                        feedback + analysisText(review),
                         null, AgentStatus.TESTING, iteration);
 
                 boolean sandboxOk = execution.success() || execution.infrastructureError();
@@ -193,16 +220,16 @@ public class OrchestratorService {
                                     ? "Completed with static review only (sandbox was unreachable)."
                                     : "Completed. Code compiled, ran, and passed review.",
                             code, AgentStatus.COMPLETED, iteration);
-                    send(emitter, sessionId, AgentStatus.COMPLETED, "ReviewerAgent",
-                            feedback, code, execution.combinedOutput(), iteration);
+                    sendWithAnalysis(emitter, sessionId, AgentStatus.COMPLETED, "ReviewerAgent",
+                            feedback, code, execution.combinedOutput(), iteration, review);
                     emitter.complete();
                     return;
                 }
 
                 if (!approved) {
-                    send(emitter, sessionId, AgentStatus.FIXING, "ReviewerAgent",
+                    sendWithAnalysis(emitter, sessionId, AgentStatus.FIXING, "ReviewerAgent",
                             "Reviewer requested changes: " + feedback,
-                            code, execution.combinedOutput(), iteration);
+                            code, execution.combinedOutput(), iteration, review);
                 }
             }
 
@@ -214,25 +241,104 @@ public class OrchestratorService {
                     + " iterations without a passing run. Last reviewer feedback: " + feedback;
             saveMessage(failed, MessageRole.SYSTEM, "Orchestrator", message,
                     lastCode, AgentStatus.FAILED, MAX_ITERATIONS);
-            send(emitter, sessionId, AgentStatus.FAILED, "Orchestrator", message,
+            sendWithAnalysis(emitter, sessionId, AgentStatus.FAILED, "Orchestrator", message,
                     lastCode, lastExecution == null ? null : lastExecution.combinedOutput(),
-                    MAX_ITERATIONS);
+                    MAX_ITERATIONS, lastReview);
             emitter.complete();
         } catch (Exception ex) {
             log.error("Agent run failed for session {}", sessionId, ex);
+            String failureMessage = isRateLimitError(ex)
+                    ? "AI free limit reached even after auto-retry. "
+                            + "Please wait 1 minute and press Run Agent again."
+                    : "Run failed: " + ex.getMessage();
             try {
                 ChatSession session = loadSession(sessionId);
                 session.setStatus(AgentStatus.FAILED);
                 sessionRepository.save(session);
                 saveMessage(session, MessageRole.SYSTEM, "Orchestrator",
-                        "Run failed: " + ex.getMessage(), lastCode, AgentStatus.FAILED, 0);
+                        failureMessage, lastCode, AgentStatus.FAILED, 0);
             } catch (Exception persistenceError) {
                 log.error("Could not persist failure for session {}", sessionId, persistenceError);
             }
             send(emitter, sessionId, AgentStatus.FAILED, "Orchestrator",
-                    "Run failed: " + ex.getMessage(), lastCode, null, 0);
+                    failureMessage, lastCode, null, 0);
             emitter.complete();
         }
+    }
+
+    // ------------------------------------------------------- rate-limit retry
+
+    /**
+     * Runs one agent (LLM) call. If the provider rejects it for hitting the
+     * free-tier rate limit, waits as long as the provider asked (plus a small
+     * buffer) and retries, telling the user over SSE so the run looks paused,
+     * not failed. Any other error, or a rate limit that survives every retry,
+     * is thrown to the caller unchanged.
+     */
+    private <T> T callWithRateLimitRetry(String agentName, AgentStatus status,
+                                         SseEmitter emitter, UUID sessionId, int iteration,
+                                         Supplier<T> agentCall) {
+        for (int attempt = 0; ; attempt++) {
+            try {
+                return agentCall.get();
+            } catch (RuntimeException ex) {
+                if (!isRateLimitError(ex) || attempt >= MAX_RATE_LIMIT_RETRIES) {
+                    throw ex;
+                }
+                long waitSeconds = rateLimitWaitSeconds(ex, attempt);
+                log.warn("{} hit the LLM rate limit; waiting {}s before retry {}/{}",
+                        agentName, waitSeconds, attempt + 1, MAX_RATE_LIMIT_RETRIES);
+                send(emitter, sessionId, status, agentName,
+                        "AI free limit reached. Waiting " + waitSeconds
+                                + " seconds, then auto-retrying (try "
+                                + (attempt + 1) + "/" + MAX_RATE_LIMIT_RETRIES + ")...",
+                        null, null, iteration);
+                try {
+                    Thread.sleep(waitSeconds * 1000L);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(
+                            "Interrupted while waiting for the AI rate limit to reset",
+                            interrupted);
+                }
+            }
+        }
+    }
+
+    private boolean isRateLimitError(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            String message = cause.getMessage();
+            if (message == null) {
+                continue;
+            }
+            String lower = message.toLowerCase(Locale.ROOT);
+            if (lower.contains("rate limit") || lower.contains("rate_limit")
+                    || lower.contains("too many requests") || lower.contains("429")
+                    || lower.contains("tokens per minute")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Seconds to wait: the provider's own "try again in Xs", else a backoff. */
+    private long rateLimitWaitSeconds(Throwable error, int attempt) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            String message = cause.getMessage();
+            if (message == null) {
+                continue;
+            }
+            Matcher matcher = RETRY_AFTER_PATTERN.matcher(message);
+            if (matcher.find() && (matcher.group(1) != null || matcher.group(2) != null)) {
+                double minutes = matcher.group(1) == null
+                        ? 0 : Double.parseDouble(matcher.group(1));
+                double seconds = matcher.group(2) == null
+                        ? 0 : Double.parseDouble(matcher.group(2));
+                long wait = (long) Math.ceil(minutes * 60 + seconds) + 1;
+                return Math.min(Math.max(wait, 2), MAX_RATE_LIMIT_WAIT_SECONDS);
+            }
+        }
+        return Math.min(5L * (attempt + 1), MAX_RATE_LIMIT_WAIT_SECONDS);
     }
 
     // ------------------------------------------------------------------ tasks
@@ -373,6 +479,50 @@ public class OrchestratorService {
         AgentMessage message = new AgentMessage(role, agentName, content, codeOutput, status, iteration);
         message.setSession(session);
         messageRepository.save(message);
+    }
+
+    /** Reviewer analysis (complexity + dry run) formatted for History. */
+    private String analysisText(ReviewResult review) {
+        if (review == null
+                || (isBlank(review.timeComplexity) && isBlank(review.dryRun))) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder()
+                .append("\n\nTime Complexity: ").append(clean(review.timeComplexity))
+                .append("\nSpace Complexity: ").append(clean(review.spaceComplexity));
+        if (!isBlank(review.complexityReason)) {
+            sb.append("\n").append(review.complexityReason.trim());
+        }
+        if (!isBlank(review.dryRun)) {
+            sb.append("\n\nDry Run:\n").append(review.dryRun.trim());
+        }
+        return sb.toString();
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private String clean(String value) {
+        return value == null ? "" : value.trim();
+    }
+
+    /** Like send(), but also carries the reviewer complexity + dry-run analysis. */
+    private void sendWithAnalysis(SseEmitter emitter, UUID sessionId, AgentStatus status,
+                                  String agentName, String message, String code, String output,
+                                  int iteration, ReviewResult review) {
+        try {
+            emitter.send(SseEmitter.event()
+                    .name("agent-event")
+                    .data(AgentEvent.withAnalysis(sessionId, status, agentName, message, code,
+                            output, iteration,
+                            review == null ? null : clean(review.timeComplexity),
+                            review == null ? null : clean(review.spaceComplexity),
+                            review == null ? null : clean(review.complexityReason),
+                            review == null ? null : clean(review.dryRun))));
+        } catch (IOException | IllegalStateException ex) {
+            log.debug("Could not send SSE event for session {}: {}", sessionId, ex.getMessage());
+        }
     }
 
     private void send(SseEmitter emitter, UUID sessionId, AgentStatus status, String agentName,

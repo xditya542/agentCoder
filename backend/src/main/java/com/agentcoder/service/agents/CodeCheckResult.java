@@ -19,4 +19,16 @@ public class CodeCheckResult {
 
     /** Full corrected code when there are issues; empty string when none needed. */
     public String fixedCode;
+
+    /** Big-O time complexity, e.g. "O(n log n)". */
+    public String timeComplexity;
+
+    /** Big-O space complexity, e.g. "O(1)" or "O(n)". */
+    public String spaceComplexity;
+
+    /** One easy sentence: why this complexity (loop, recursion, extra array...). */
+    public String complexityReason;
+
+    /** Short step-by-step dry run on one small example, max 8 steps. */
+    public String dryRun;
 }

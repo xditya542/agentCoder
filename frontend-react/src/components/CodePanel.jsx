@@ -31,7 +31,7 @@ const FILE_NAME = {
 };
 
 // CodePanel — run page right side with Code / Output / Review tabs.
-export default function CodePanel({ code, output, language, review }) {
+export default function CodePanel({ code, output, language, review, analysis }) {
   const [tab, setTab] = useState('code');
   const [copied, setCopied] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
@@ -84,7 +84,7 @@ export default function CodePanel({ code, output, language, review }) {
           className={tab === 'review' ? 'panel-tab active' : 'panel-tab'}
           onClick={() => setTab('review')}
         >
-          Review{review && tab !== 'review' ? <span className="tab-dot" /> : null}
+          Review{(review || analysis) && tab !== 'review' ? <span className="tab-dot" /> : null}
         </button>
       </div>
 
@@ -149,6 +149,31 @@ export default function CodePanel({ code, output, language, review }) {
             <p className="empty">
               The ReviewerAgent will check the code and output here after the sandbox run.
             </p>
+          )}
+
+          {analysis && (analysis.timeComplexity || analysis.spaceComplexity) && (
+            <>
+              <div className="complexity-grid">
+                <div className="complexity-box">
+                  <small>Time Complexity</small>
+                  <b>{analysis.timeComplexity || '—'}</b>
+                </div>
+                <div className="complexity-box">
+                  <small>Space Complexity</small>
+                  <b>{analysis.spaceComplexity || '—'}</b>
+                </div>
+              </div>
+              {analysis.complexityReason && (
+                <p className="complexity-reason">{analysis.complexityReason}</p>
+              )}
+            </>
+          )}
+
+          {analysis?.dryRun && (
+            <>
+              <h4 className="check-subhead">Dry Run</h4>
+              <pre className="dry-run">{analysis.dryRun}</pre>
+            </>
           )}
         </section>
       )}

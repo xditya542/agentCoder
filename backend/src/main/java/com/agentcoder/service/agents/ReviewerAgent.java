@@ -22,6 +22,19 @@ public interface ReviewerAgent {
             statically. If it is statically correct and fully solves the request, set
             approved=true and say in feedback that execution was unavailable and the code
             was approved by static review only. If static review finds a bug, approved=false.
+
+            Always also fill the analysis fields, whether approved or not:
+            timeComplexity and spaceComplexity in Big-O notation, e.g. "O(n)",
+            "O(n log n)", "O(1)". complexityReason: one easy sentence saying why,
+            for example which loop, recursion or extra array causes it.
+            dryRun: a short step-by-step trace on ONE small example input (use the
+            example stdin when given), maximum 8 short steps, each line starting
+            with "Step 1:", "Step 2:" and so on, showing the main variable values
+            changing and ending with the final output. If the program has no
+            meaningful variables to trace (for example it only prints fixed text
+            or an HTML page), write 2-3 steps describing the main flow instead.
+            Keep the analysis short and in simple English a student can repeat
+            in a viva. The analysis never changes the approval decision.
             """)
     ReviewResult review(String task);
 }

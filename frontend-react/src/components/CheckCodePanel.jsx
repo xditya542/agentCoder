@@ -192,6 +192,31 @@ export default function CheckCodePanel({ onSessionExpired, onChecked }) {
                 </span>
               </p>
 
+              {(result.timeComplexity || result.spaceComplexity) && (
+                <>
+                  <div className="complexity-grid">
+                    <div className="complexity-box">
+                      <small>Time Complexity</small>
+                      <b>{result.timeComplexity || '—'}</b>
+                    </div>
+                    <div className="complexity-box">
+                      <small>Space Complexity</small>
+                      <b>{result.spaceComplexity || '—'}</b>
+                    </div>
+                  </div>
+                  {result.complexityReason && (
+                    <p className="complexity-reason">{result.complexityReason}</p>
+                  )}
+                </>
+              )}
+
+              {result.dryRun && (
+                <>
+                  <h4 className="check-subhead">Dry Run</h4>
+                  <pre className="dry-run">{result.dryRun}</pre>
+                </>
+              )}
+
               {result.issues && result.issues.length > 0 ? (
                 <>
                   <h4 className="check-subhead">Issues Found</h4>

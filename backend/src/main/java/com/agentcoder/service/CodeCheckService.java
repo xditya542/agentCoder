@@ -91,7 +91,9 @@ public class CodeCheckService {
 
         CodeCheckResponse response = new CodeCheckResponse(
                 language, score, verdict, summary, issues, fixedCode,
-                executionOutput, executionError, execution.success());
+                executionOutput, executionError, execution.success(),
+                clean(review.timeComplexity), clean(review.spaceComplexity),
+                clean(review.complexityReason), clean(review.dryRun));
 
         saveToHistory(user, language, code, response, execution);
         return response;
@@ -216,6 +218,10 @@ public class CodeCheckService {
         return sb.toString();
     }
 
+    private String clean(String value) {
+        return value == null ? "" : value.trim();
+    }
+
     private String stripMarkdownFences(String code) {
         String trimmed = code.trim();
         if (trimmed.startsWith("```")) {
@@ -248,6 +254,16 @@ public class CodeCheckService {
             if (!response.issues().isEmpty()) {
                 content.append("\n\nIssues:");
                 response.issues().forEach(issue -> content.append("\n- ").append(issue));
+            }
+            if (!response.timeComplexity().isBlank() || !response.dryRun().isBlank()) {
+                content.append("\n\nTime Complexity: ").append(response.timeComplexity())
+                        .append("\nSpace Complexity: ").append(response.spaceComplexity());
+                if (!response.complexityReason().isBlank()) {
+                    content.append("\n").append(response.complexityReason());
+                }
+                if (!response.dryRun().isBlank()) {
+                    content.append("\n\nDry Run:\n").append(response.dryRun());
+                }
             }
             String codeOutput = !response.fixedCode().isBlank()
                     ? response.fixedCode()
